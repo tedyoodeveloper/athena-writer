@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Debug log</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="log.css">
+</head>
+<body>
+  <main>
+    <header>
+      <img src="../../icons/icon48.png" width="24" height="24" alt="">
+      <h1>Debug log</h1>
+      <span class="count" id="count"></span>
+      <div class="tools">
+        <button type="button" class="ghost" id="copyAll" title="Copy the entries shown as JSON">Copy all</button>
+        <button type="button" class="ghost" id="download" title="Download the entries shown as a JSON file">Download</button>
+        <button type="button" class="ghost danger-ghost" id="clear" title="Delete every entry">Clear log</button>
+      </div>
+    </header>
+
+    <section class="setting">
+      <label class="inline"><input type="checkbox" class="switch" id="enabled"> Keep a debug log</label>
+      <p class="hint">Stays on this computer. Private details such as card numbers are hidden before anything is saved. Nothing is sent anywhere.</p>
+    </section>
+
+    <div class="filters">
+      <input type="search" id="search" placeholder="Search the log" aria-label="Search the log">
+      <div class="chips" role="group" aria-label="Show">
+        <button type="button" class="chip on" data-show="all" aria-pressed="true">All <span class="n"></span></button>
+        <button type="button" class="chip" data-show="wrong" aria-pressed="false">Wrong suggestions <span class="n"></span></button>
+        <button type="button" class="chip" data-show="report" aria-pressed="false">Reported problems <span class="n"></span></button>
+        <button type="button" class="chip" data-show="error" aria-pressed="false">Errors <span class="n"></span></button>
+        <button type="button" class="chip" data-show="activity" aria-pressed="false">Activity <span class="n"></span></button>
+      </div>
+    </div>
+
+    <div id="list" class="list"></div>
+    <button type="button" class="secondary more" id="more" hidden>Show more</button>
+    <p class="empty" id="empty" hidden></p>
+  </main>
+
+  <div class="snack" id="snack" role="status" aria-live="polite" hidden></div>
+
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/debuglog.js"></script>
+  <script src="log.js"></script>
+</body>
+</html>

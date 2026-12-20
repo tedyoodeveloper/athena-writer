@@ -1,0 +1,7 @@
+dist/
+.DS_Store
+__pycache__/
+bench/data/
+bench/cache/
+graphify-out/
+.graphifyignore

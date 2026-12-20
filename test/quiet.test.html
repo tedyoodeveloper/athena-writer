@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Athena Writer quiet mode tests</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; }
+    .pass { color: #2a9d5c; } .fail { color: #e5484d; font-weight: 600; } pre { margin: 0 0 6px; white-space: pre-wrap; }
+    #fixture { display: flex; gap: 16px; align-items: flex-start; }
+    [role="dialog"] { width: 520px; border: 1px solid #ccc; }
+    .row { display: flex; gap: 6px; padding: 6px; }
+    .body { min-height: 120px; padding: 8px; border: 1px dashed #ddd; }
+    .bar { height: 56px; display: flex; align-items: center; gap: 6px; padding: 0 8px; box-sizing: border-box; }
+    .bar [role="textbox"] { flex: 1; border: 1px solid #ccc; height: 32px; }
+    .tall { height: 300px; }
+  </style>
+</head>
+<body>
+  <h1>Quiet mode tests</h1>
+  <p id="summary">running…</p>
+
+  <div id="fixture">
+    <div role="dialog" id="dlg" aria-label="New Message">
+      <div id="inner">
+        <div class="row" role="listbox" aria-label="To recipients">
+          <div role="option" id="chip" aria-label="Gemini Smith (gemini.smith@example.com)">
+            <span role="button" id="chipBtn" aria-label="Gemini Smith (gemini.smith@example.com)">Gemini Smith</span>
+          </div>
+        </div>
+        <input id="subject" name="subjectbox" placeholder="Subject">
+        <div class="body" id="body" contenteditable="true" role="textbox" aria-label="Message Body">
+          Hi, I asked Gemini to polish this. <a href="https://example.com" id="bodyLink">Gemini link</a>
+          <button id="bodyBtn" aria-label="Polish">Polish</button>
+        </div>
+        <div class="bar" id="bar">
+          <div role="textbox" id="prompt" contenteditable="true" aria-placeholder="Help me write"></div>
+          <button id="create" aria-label="Create">Create</button>
+        </div>
+        <div class="row" id="toolbar">
+          <div role="button" id="send" aria-label="Send ‪(⌘Enter)‬" data-tooltip="Send ‪(⌘Enter)‬">Send</div>
+          <div role="button" id="fmt" aria-label="Formatting options">A</div>
+          <div role="button" id="attach" aria-label="Attach files">📎</div>
+          <div role="button" id="hmw" aria-label="Help me write (Alt + H)" data-tooltip="Help me write (Alt + H)">✨</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="side">
+      <button id="outside" aria-label="Polish silver">Polish silver</button>
+      <button id="feedback" class="fb x9$" aria-label="Send feedback">Feedback</button>
+    </div>
+  </div>
+
+  <div id="solo">
+    <div class="tall" id="tallPanel">
+      <button id="tallBtn">Proofread</button>
+    </div>
+    <div id="field2" contenteditable="true">second field</div>
+  </div>
+
+  <div id="sel">
+    <span id="genId" class="aB-1">plain</span>
+    <span id="genId2" class="aB-1">plain</span>
+    <section class="s"><p><i>dup</i></p></section>
+    <section class="t"><p><i>dup</i></p></section>
+    <button title='Say "hi" \ there' id="quoted">q</button>
+    <b id="nolabel">x</b>
+  </div>
+
+  <div id="log"></div>
+  <script src="../src/content/quiet.js"></script>
+  <script>
+    const PM = AthenaWriter;
+    const Q = PM.quiet;
+    const log = document.getElementById('log');
+    const $ = (id) => document.getElementById(id);
+    let pass = 0;
+    let total = 0;
+    function check(name, ok, detail) {
+      total++;
+      if (ok) pass++;
+      const line = document.createElement('pre');
+      line.className = ok ? 'pass' : 'fail';
+      line.textContent = (ok ? 'PASS ' : 'FAIL ') + name + (ok || detail === undefined ? '' : '\n     got ' + JSON.stringify(detail));
+      log.append(line);
+    }
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const ids = (els) => els.map((e) => e.id || e.localName);
+    const shown = (el) => getComputedStyle(el).display !== 'none';
+    const style = () => document.querySelector('style[data-athena-writer="quiet"]');
+    const anyAttrIn = (root) => [root, ...root.querySelectorAll('*')].some((n) => n.hasAttribute('data-athena-writer-hidden'));
+    const key = (k, target = document.body) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const body = $('body');
+
+    (async () => {
+      try {
+        // ---- findGemini ----
+        const g = Q.findGemini(body);
+        check('findGemini: exactly the toolbar button and the bottom bar', g.length === 2 && g.includes($('hmw')) && g.includes($('bar')), ids(g));
+        check('findGemini: pure (no attributes, no style)', !anyAttrIn(document.body) && !style());
+        check('findGemini(null) is empty', Q.findGemini(null).length === 0);
+        const g2 = Q.findGemini($('field2'));
+        check('findGemini: tall panel stops widening (button alone)', g2.length === 1 && g2[0] === $('tallBtn'), ids(g2));
+        check('findGemini: never returns the recipient chip', !g.some((e) => e.contains($('chipBtn'))));
+
+        // ---- sync: hide ----
+        Q.sync({ active: true, hideGemini: true, selectors: [], field: body });
+        check('sync: style element on <html>', style() && style().parentNode === document.documentElement);
+        check('sync: toolbar Help me write hidden', !shown($('hmw')));
+        check('sync: bottom bar hidden', !shown($('bar')) && $('bar').hasAttribute('data-athena-writer-hidden'));
+        check('sync: Send / Formatting / Attach visible', shown($('send')) && shown($('fmt')) && shown($('attach')));
+        check('sync: body untouched', !anyAttrIn(body) && shown(body) && shown($('bodyBtn')) && shown($('bodyLink')));
+        check('sync: recipient chip untouched', shown($('chip')) && !anyAttrIn($('chip')));
+        check('sync: outside "Polish silver" untouched', shown($('outside')) && !$('outside').hasAttribute('data-athena-writer-hidden'));
+        check('sync: subject visible', shown($('subject')));
+        check('findGemini stable after hiding', (() => { const a = Q.findGemini(body); return a.length === 2 && a.includes($('bar')) && a.includes($('hmw')); })(), ids(Q.findGemini(body)));
+        Q.sync({ active: true, hideGemini: true, selectors: [], field: body });
+        check('sync: idempotent (one style element, same marks)', document.querySelectorAll('style[data-athena-writer="quiet"]').length === 1 && Q.debug.marked().length === 2);
+
+        // ---- late bar ----
+        const late = document.createElement('div');
+        late.className = 'bar';
+        late.id = 'late';
+        late.innerHTML = '<input id="lateIn" placeholder="Refine with Gemini"><button aria-label="Go">Go</button>';
+        $('inner').append(late);
+        check('late bar visible before the next tick', shown(late));
+        await wait(1700);
+        check('late bar hidden on the next interval', !shown(late) && late.hasAttribute('data-athena-writer-hidden'));
+
+        // ---- field change ----
+        Q.sync({ active: true, hideGemini: true, selectors: [], field: $('field2') });
+        check('field change: old marks removed', shown($('bar')) && shown($('hmw')) && shown(late));
+        check('field change: new field marks applied', !shown($('tallBtn')));
+        Q.sync({ active: true, hideGemini: true, selectors: [], field: null });
+        check('field null: marks removed', !anyAttrIn(document.body) && shown($('tallBtn')));
+
+        // ---- user selectors ----
+        Q.sync({ active: true, hideGemini: false, selectors: ['#feedback', 'div[[bad', '}{ body', 'button[aria-label="Polish silver"]'], field: body });
+        check('hideGemini false: Gemini elements shown', shown($('bar')) && shown($('hmw')) && !anyAttrIn(document.body));
+        check('hideGemini false: user selectors still hide', !shown($('feedback')) && !shown($('outside')));
+        check('invalid selectors skipped, page still visible', shown(document.body) && shown($('dlg')));
+        check('each selector in its own rule', style().sheet.cssRules.length === 3, style().sheet.cssRules.length);
+        Q.sync({ active: true, hideGemini: true, selectors: ['#feedback'], field: body });
+        check('both together', !shown($('feedback')) && shown($('outside')) && !shown($('bar')));
+
+        // ---- off ----
+        Q.sync({ active: false });
+        check('active false: style element gone', !style());
+        check('active false: attributes gone', !anyAttrIn(document.documentElement));
+        check('active false: display restored', ['bar', 'hmw', 'feedback', 'outside', 'late'].every((id) => shown($(id))));
+        await wait(1700);
+        check('active false: interval stopped', !anyAttrIn(document.documentElement));
+        late.remove();
+
+        // ---- selectorFor ----
+        const s1 = Q.selectorFor($('hmw'));
+        check('selectorFor prefers aria-label', s1 === 'div[aria-label="Help me write (Alt + H)"]', s1);
+        check('selectorFor finds the element', document.querySelector(s1) === $('hmw'));
+        const s2 = Q.selectorFor($('quoted'));
+        check('selectorFor escapes quotes and backslashes', document.querySelectorAll(s2).length === 1 && document.querySelector(s2) === $('quoted'), s2);
+        const s3 = Q.selectorFor($('genId2'));
+        check('selectorFor never uses ids', !s3.includes('#') && !/id=/.test(s3), s3);
+        const s4 = Q.selectorFor(document.querySelector('section.t i'));
+        check('selectorFor adds parents until unique', s4 === 'section.t > p > i' && document.querySelectorAll(s4).length === 1, s4);
+        const s5 = Q.selectorFor($('feedback'));
+        check('selectorFor: attribute beats class', s5 === 'button[aria-label="Send feedback"]', s5);
+        const s6 = Q.selectorFor($('nolabel'));
+        check('selectorFor: plain tag gets parents', document.querySelector(s6) === $('nolabel') && !s6.includes('#'), s6);
+        const s8 = Q.selectorFor($('toolbar'));
+        check('selectorFor: pins position when labels and parents are not enough', document.querySelectorAll(s8).length === 1 && document.querySelector(s8) === $('toolbar') && !s8.includes('#'), s8);
+        const s7 = Q.selectorFor($('subject'));
+        check('selectorFor: placeholder', s7 === 'input[placeholder="Subject"]', s7);
+
+        // ---- picker ----
+        let p = Q.pick({ avoid: body });
+        check('pick: picking', Q.debug.picking());
+        const host = document.querySelector('athena-writer-picker');
+        check('pick: host on <html>', host && host.parentNode === document.documentElement && getComputedStyle(host).position === 'fixed');
+        Q.debug.hover($('fmt'));
+        Q.debug.choose();
+        let r = await p;
+        check('pick: choose resolves selector', r && document.querySelector(r.selector) === $('fmt'), r);
+        check('pick: label', r && r.label === 'Formatting options', r);
+        check('pick: host gone after choose', !document.querySelector('athena-writer-picker') && !Q.debug.picking());
+
+        p = Q.pick({ avoid: body });
+        Q.debug.cancel();
+        check('pick: cancel resolves null', (await p) === null);
+        check('pick: host gone after cancel', !document.querySelector('athena-writer-picker'));
+
+        // Esc key, and the page never sees it
+        let pageKeys = 0;
+        const pageKey = () => pageKeys++;
+        window.addEventListener('keydown', pageKey);
+        p = Q.pick({ avoid: body });
+        key('a');
+        key('Escape');
+        check('pick: Escape key resolves null', (await p) === null);
+        check('pick: page did not see the keys', pageKeys === 0, pageKeys);
+        key('a');
+        check('pick: keys reach the page again afterwards', pageKeys === 1, pageKeys);
+        window.removeEventListener('keydown', pageKey);
+
+        // refused targets
+        p = Q.pick({ avoid: body });
+        Q.debug.hover(document.body);
+        Q.debug.choose();
+        check('pick: body refused', Q.debug.picking());
+        Q.debug.hover($('inner'));
+        Q.debug.choose();
+        check('pick: element containing the field refused', Q.debug.picking());
+        Q.debug.hover($('bodyBtn'));
+        Q.debug.choose();
+        check('pick: element inside the field refused', Q.debug.picking());
+        key('Enter');
+        check('pick: Enter on refused does nothing', Q.debug.picking());
+
+        // arrows
+        Q.debug.hover($('attach'));
+        key('ArrowUp');
+        check('pick: ArrowUp widens', Q.debug.current() === $('toolbar'));
+        key('ArrowUp');
+        key('ArrowDown');
+        check('pick: ArrowDown narrows', Q.debug.current() === $('toolbar'));
+        key('ArrowDown');
+        check('pick: ArrowDown back to hover target', Q.debug.current() === $('attach'));
+        key('ArrowDown');
+        check('pick: ArrowDown stops at hover target', Q.debug.current() === $('attach'));
+        key('ArrowUp');
+        key('Enter');
+        r = await p;
+        check('pick: Enter picks the widened element', r && document.querySelector(r.selector) === $('toolbar'), r);
+
+        // second pick cancels the first
+        const first = Q.pick({ avoid: body });
+        const second = Q.pick({ avoid: body });
+        check('pick: second pick cancels the first', (await first) === null && Q.debug.picking());
+        check('pick: only one host', document.querySelectorAll('athena-writer-picker').length === 1);
+        // real mouse path: move + click on the host
+        const rect = $('outside').getBoundingClientRect();
+        const at = { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2, bubbles: true, cancelable: true, composed: true };
+        let pageClicks = 0;
+        const pageClick = () => pageClicks++;
+        document.addEventListener('click', pageClick);
+        const h = document.querySelector('athena-writer-picker');
+        h.dispatchEvent(new MouseEvent('mousemove', at));
+        check('pick: mousemove hovers via elementsFromPoint', Q.debug.current() === $('outside'), ids([Q.debug.current()].filter(Boolean)));
+        h.dispatchEvent(new MouseEvent('click', at));
+        r = await second;
+        document.removeEventListener('click', pageClick);
+        check('pick: click resolves', r && r.selector === 'button[aria-label="Polish silver"]' && r.label === 'Polish silver', r);
+        check('pick: page did not see the click', pageClicks === 0, pageClicks);
+        check('pick: host gone at the end', !document.querySelector('athena-writer-picker'));
+
+        // no avoid
+        p = Q.pick({});
+        Q.debug.hover($('subject'));
+        Q.debug.choose();
+        r = await p;
+        check('pick: works without avoid', r && r.selector === 'input[placeholder="Subject"]' && r.label === 'Subject', r);
+        p = Q.pick();
+        Q.debug.cancel();
+        check('pick: no args', (await p) === null);
+      } catch (err) {
+        check('no exception: ' + err.message + '\n' + err.stack, false);
+      }
+
+      document.getElementById('summary').textContent =
+        (pass === total ? 'ALL PASSED ' : 'FAILURES ') + `${pass}/${total}`;
+    })();
+  </script>
+</body>
+</html>

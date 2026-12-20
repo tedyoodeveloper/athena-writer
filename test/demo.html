@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Athena Writer demo page</title>
+  <style>
+    body { font: 15px/1.5 system-ui, -apple-system, sans-serif; max-width: 760px; margin: 32px auto; padding: 0 20px; color: #1c2024; }
+    h1 { font-size: 22px; margin-bottom: 4px; }
+    p.note { color: #60646c; margin-top: 0; }
+    label { display: block; font-weight: 600; margin: 22px 0 6px; }
+    textarea, input, .editor { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border: 1px solid #d0d3d9; border-radius: 10px; background: #fff; }
+    textarea { height: 120px; resize: vertical; }
+    .editor { min-height: 110px; outline: none; }
+    .editor:focus, textarea:focus, input:focus { border-color: #3e63dd; box-shadow: 0 0 0 3px rgba(62,99,221,.15); }
+    .editor p { margin: 0 0 8px; }
+    .reading { margin: 0; padding: 10px 12px; background: #f6f7f9; border-radius: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Athena Writer demo</h1>
+  <p class="note">Click into any box below. Mistakes get underlined; hover or click an underline for suggestions, or press ⌥⇧A / Alt+Shift+A to accept them all. Pause typing and press Tab when the InstaFix bubble appears. Select text to translate it, rewrite it with Claude, or save it to your notes.
+    The last box opts out with <code>data-athena-writer="false"</code>.</p>
+
+  <label for="ta">Textarea</label>
+  <textarea id="ta">I recieved teh package yesterday and it was better then I expected. This is a apple, and their going to the the store. i think its going to rain. we could of left earlier.</textarea>
+
+  <label for="inp">Single-line input</label>
+  <input id="inp" type="text" value="Your welcome to join us,we start at an university event.">
+
+  <label>Rich text editor (contenteditable)</label>
+  <div id="ce" class="editor" contenteditable="true"><p>She definately wanted to <b>seperate</b> the files. It had a big affect on the team.</p><p>Don't loose the keys , please.  Thanks!</p></div>
+
+  <label for="kbdemo">Knowledge Base (add “SLA” and “Q4 launch” in settings to see highlights)</label>
+  <textarea id="kbdemo">Our SLA for the Q4 launch is two business days. The service level agreement is reviewed every quarter.</textarea>
+
+  <label>Translation (select any of this text)</label>
+  <p id="tr" class="reading">El equipo terminará el informe mañana por la mañana y lo enviará al cliente.</p>
+
+  <label>Notes (select a line, then choose Add note or Add action)</label>
+  <p id="notesdemo" class="reading">Customers asked for a dark mode in the settings page.</p>
+  <p id="actiondemo" class="reading" style="margin-top:8px">Send the Q4 launch plan to Dana by Friday.</p>
+
+  <label for="sure">Sure fixes only (InstaFix leaves a guess like “nee” for you to choose)</label>
+  <textarea id="sure">hi, i nee help right away
+
+somwethings things dont work the way i inwant it to.</textarea>
+
+  <label for="promise">Promises (hover the underline to save it as an action with its due date)</label>
+  <textarea id="promise">I'll send the revised contract by Friday. Thanks for your patience.</textarea>
+
+  <label for="teamdemo">Team wording (in settings, add “uptime guarantee” under “Use instead of” for SLA)</label>
+  <textarea id="teamdemo">The uptime guarantee is part of every plan.</textarea>
+
+  <div id="rival" aria-label="Other assistant bar" style="margin:10px 0;padding:8px 12px;border-radius:999px;background:#ede7ff;color:#4b3aa8;font-size:13px;display:inline-block">✦ Another assistant’s “help me write” bar (hide it from the Athena mark’s menu)</div>
+
+  <label for="aic">Check with Claude (connect Claude and turn on “Check my writing with Claude” in settings)</label>
+  <textarea id="aic">hi, i nee help right away
+
+somwethings things dont work the way i inwant it to.</textarea>
+
+  <label for="prefs">Writing preferences (your house style; set it in settings under Writing preferences)</label>
+  <textarea id="prefs">The report was written by the team. We need the dept numbers by 9a.m. today -- it is kinda urgent. Bring pens, paper, and tape.</textarea>
+
+  <label>A greeting with no comma, in a rich text box laid out the way webmail does it</label>
+  <div id="greet" contenteditable="true" aria-label="Greeting example" style="min-height:64px;padding:10px 12px;border:1px solid #cfd4dc;border-radius:8px;background:#fff"><div>Hi everyone</div><div><br></div><div>There is a lot going on right now that we need to fix.&nbsp; Let's get a move on it!</div></div>
+
+  <label for="dict">Dictation (click in the box, then press Option+Shift+D, or Alt+Shift+D on Windows, and speak; Esc stops)</label>
+  <textarea id="dict">Thanks for the update.</textarea>
+  <div id="dictce" contenteditable="true" aria-label="Dictation in a rich text box" style="margin-top:8px;min-height:64px;padding:10px 12px;border:1px solid #cfd4dc;border-radius:8px;background:#fff"><div>Hi Sam,</div><div><br></div></div>
+
+  <label for="guard">Sensitive information, dates and placeholders</label>
+  <textarea id="guard">Hi [first name], the card on file is 4111 1111 1111 1111. Let's meet on Friday, December 24, 2026.</textarea>
+
+  <label for="snip">Snippets (add a snippet such as “;sig” in settings, type it here, then press Tab)</label>
+  <input id="snip" type="text" value="">
+
+  <label for="rw">Rewrite with Claude (select the text, then choose Rewrite)</label>
+  <textarea id="rw">hey can we meet sometime next week to go over the launch plan, let me know what works</textarea>
+
+  <label for="off">Opted out</label>
+  <textarea id="off" data-athena-writer="false">This box has teh mistakes but is never checked.</textarea>
+</body>
+</html>

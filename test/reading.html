@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Athena Writer: reading mode demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 16px/1.6 Georgia, "Times New Roman", serif; color: #1d2230; background: #fbfaf7;
+    max-width: 680px; margin: 0 auto; padding: 32px 24px 80px; }
+  header p { font: 13px/1.4 system-ui, sans-serif; color: #6b7080; margin: 4px 0 0; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0; }
+  h2 { font-size: 20px; margin: 28px 0 8px; }
+  table { border-collapse: collapse; width: 100%; font: 14px/1.4 system-ui, sans-serif; }
+  th, td { border-bottom: 1px solid #e3e1da; padding: 6px 8px; text-align: left; }
+  pre { background: #f0eee8; padding: 10px 12px; border-radius: 6px; font-size: 13px; }
+  textarea { width: 100%; height: 60px; font: inherit; }
+  .note { font: 13px/1.4 system-ui, sans-serif; color: #6b7080; }
+  button { font: 14px system-ui, sans-serif; padding: 6px 12px; }
+</style>
+</head>
+<body>
+<!--
+  Expected reading-mode marks with the test Knowledge Base
+  (SLA, alias "service level agreement", Q4 launch):
+    h1 1, #intro 2, #code-para 1, list 2, table 2  = 8 before the button,
+    + 2 in the added paragraph = 10.
+  Nothing in <pre>, <textarea>, <code>, <button>, hidden or opted-out text.
+-->
+<article>
+  <header>
+    <h1 id="title">Getting ready for the Q4 launch</h1>
+    <p>Support operations · internal update · 6 min read</p>
+  </header>
+
+  <p id="intro">Our SLA for enterprise customers is a first reply within four hours, around the clock.
+  The service level agreement also sets how quickly we escalate an outage to engineering.</p>
+
+  <p id="code-para">In the ticket system the <code>SLA</code> field shows the deadline, so agents can
+  see at a glance whether a reply is still inside the service level agreement window.</p>
+
+  <h2>Before we ship</h2>
+  <ul>
+    <li>Confirm the SLA hours with the support leads.</li>
+    <li>Walk the whole team through the Q4 launch checklist.</li>
+    <li>Book the room for the retrospective.</li>
+  </ul>
+
+  <h2>Owners</h2>
+  <table>
+    <thead><tr><th>Topic</th><th>Owner</th><th>Due</th></tr></thead>
+    <tbody>
+      <tr><td>SLA reporting</td><td>Dana</td><td>Oct 2</td></tr>
+      <tr><td>Q4 launch comms</td><td>Priya</td><td>Oct 9</td></tr>
+      <tr><td>Hiring plan</td><td>Marcus</td><td>Oct 16</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Config snippet</h2>
+  <pre id="pre">sla:
+  name: SLA
+  launch: Q4 launch
+  # service level agreement, in hours
+  first_reply: 4</pre>
+
+  <h2>Leave a comment</h2>
+  <textarea id="ta">The SLA looks right to me, and the Q4 launch date works.</textarea>
+
+  <div hidden>Hidden text about the SLA and the Q4 launch.</div>
+  <p data-athena-writer="false">This paragraph opts out: SLA, Q4 launch.</p>
+
+  <p class="note">Click the button to add a late update (it mentions the term twice).</p>
+  <button id="add" type="button">Add an update about the SLA</button>
+  <div id="updates"></div>
+</article>
+<script>
+  document.getElementById('add').addEventListener('click', () => {
+    const p = document.createElement('p');
+    p.id = 'added';
+    p.textContent = 'Late update: the SLA now applies to the Q4 launch too.';
+    document.getElementById('updates').appendChild(p);
+  });
+</script>
+</body>
+</html>

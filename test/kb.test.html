@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Athena Writer Knowledge Base tests</title>
+  <style>body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; } .pass { color: #2a9d5c; } .fail { color: #e5484d; font-weight: 600; } pre { margin: 0 0 6px; white-space: pre-wrap; }</style>
+</head>
+<body>
+  <h1>Knowledge Base matching tests</h1>
+  <p id="summary">running…</p>
+  <div id="log"></div>
+  <script src="../src/shared/kb.js"></script>
+  <script>
+    const entries = [
+      { id: '1', term: 'SLA', aliases: ['service level agreement'] },
+      { id: '2', term: 'API', matchCase: true },
+      { id: '3', term: 'C++' },
+      { id: '4', term: 'Q4 plan' },
+      { id: '5', term: 'café' },
+      { id: '6', term: 'service' },
+      { id: '7', term: 'x' }, // too short to match
+    ];
+    const m = AthenaWriter.kbCompile(entries);
+    // [text, expected matched texts in order]
+    const cases = [
+      ['Our SLA is strict.', ['SLA']],
+      ['Our sla is strict.', ['sla']],
+      ['The service level agreement covers it.', ['service level agreement']],
+      ['Good service matters.', ['service']],
+      ['Call the api now. The API works.', ['API']],
+      ['We use C++ daily, not C.', ['C++']],
+      ['SLAs and ISLA are different words.', []],
+      ['Review the q4 plan today.', ['q4 plan']],
+      ['Un café, por favor.', ['café']],
+      ['x marks the spot', []],
+      ['(SLA)', ['SLA']],
+    ];
+    let pass = 0;
+    const log = document.getElementById('log');
+    for (const [text, want] of cases) {
+      const got = AthenaWriter.kbFind(m, text);
+      const texts = got.map((g) => g.text);
+      let ok = JSON.stringify(texts) === JSON.stringify(want);
+      if (ok) ok = got.every((g) => text.substr(g.offset, g.length) === g.text);
+      if (ok) pass++;
+      const line = document.createElement('pre');
+      line.className = ok ? 'pass' : 'fail';
+      line.textContent = (ok ? 'PASS ' : 'FAIL ') + JSON.stringify(text) + (ok ? '' : `\n     expected ${JSON.stringify(want)}\n     got      ${JSON.stringify(texts)}`);
+      log.append(line);
+    }
+    const words = AthenaWriter.kbWords(entries);
+    const wordsOk = words.has('sla') && words.has('service level agreement') && words.has('c++');
+    if (wordsOk) pass++;
+    document.getElementById('summary').textContent =
+      (pass === cases.length + 1 ? 'ALL PASSED ' : 'FAILURES ') + `${pass}/${cases.length + 1}`;
+  </script>
+</body>
+</html>

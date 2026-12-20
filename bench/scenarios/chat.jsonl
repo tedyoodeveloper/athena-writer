@@ -1,0 +1,40 @@
+{"id": "chat-001", "scenario": "chat", "text": "omw, be there in 10", "corrected": "omw, be there in 10", "notes": "clean"}
+{"id": "chat-002", "scenario": "chat", "text": "teh demo went really well, they want a follow-up next week", "corrected": "the demo went really well, they want a follow-up next week", "notes": "teh->the"}
+{"id": "chat-003", "scenario": "chat", "text": "I'll be their in like 5 min", "corrected": "I'll be there in like 5 min", "notes": "their->there"}
+{"id": "chat-004", "scenario": "chat", "text": "she said shes running late", "corrected": "she said she's running late", "notes": "shes->she's"}
+{"id": "chat-005", "scenario": "chat", "text": "your the best, thanks for covering", "corrected": "you're the best, thanks for covering", "notes": "your->you're"}
+{"id": "chat-006", "scenario": "chat", "text": "does you guys want pizza or tacos for the team lunch", "corrected": "do you guys want pizza or tacos for the team lunch", "notes": "does->do"}
+{"id": "chat-007", "scenario": "chat", "text": "did the new hire start yesturday?", "corrected": "did the new hire start yesterday?", "notes": "yesturday->yesterday"}
+{"id": "chat-008", "scenario": "chat", "text": "k cool, thx!", "corrected": "k cool, thx!", "notes": "clean"}
+{"id": "chat-009", "scenario": "chat", "text": "the dog ate it's own birthday cake lmao", "corrected": "the dog ate its own birthday cake lmao", "notes": "it's->its"}
+{"id": "chat-010", "scenario": "chat", "text": "its fine, I'll just restart it", "corrected": "it's fine, I'll just restart it", "notes": "its->it's"}
+{"id": "chat-011", "scenario": "chat", "text": "heading out early today, need too pick up my kid", "corrected": "heading out early today, need to pick up my kid", "notes": "too->to"}
+{"id": "chat-012", "scenario": "chat", "text": "haha no worries, I'll ping Alex about it", "corrected": "haha no worries, I'll ping Alex about it", "notes": "clean"}
+{"id": "chat-013", "scenario": "chat", "text": "the printer on 3 is jammed again again", "corrected": "the printer on 3 is jammed again", "notes": "again again->again"}
+{"id": "chat-014", "scenario": "chat", "text": "is it to late to join the 401k thing this year?", "corrected": "is it too late to join the 401k thing this year?", "notes": "to->too"}
+{"id": "chat-015", "scenario": "chat", "text": "can you send me the link agian", "corrected": "can you send me the link again", "notes": "agian->again"}
+{"id": "chat-016", "scenario": "chat", "text": "I could of sworn the deadline was Friday", "corrected": "I could have sworn the deadline was Friday", "notes": "could of->could have"}
+{"id": "chat-017", "scenario": "chat", "text": "lol their still arguing about the font in #design", "corrected": "lol they're still arguing about the font in #design", "notes": "their->they're"}
+{"id": "chat-018", "scenario": "chat", "text": "thats hilarious 😂", "corrected": "that's hilarious 😂", "notes": "thats->that's"}
+{"id": "chat-019", "scenario": "chat", "text": "btw the build is green again 🎉", "corrected": "btw the build is green again 🎉", "notes": "clean"}
+{"id": "chat-020", "scenario": "chat", "text": "the meeting got cancel, enjoy the free hour", "corrected": "the meeting got canceled, enjoy the free hour", "notes": "cancel->canceled"}
+{"id": "chat-021", "scenario": "chat", "text": "that's an huge win for the team 🙌", "corrected": "that's a huge win for the team 🙌", "notes": "an->a"}
+{"id": "chat-022", "scenario": "chat", "text": "did anyone else get logged out of Okta just now?", "corrected": "did anyone else get logged out of Okta just now?", "notes": "clean"}
+{"id": "chat-023", "scenario": "chat", "text": "sounds good, let's sync tmrw at 2", "corrected": "sounds good, let's sync tmrw at 2", "notes": "clean"}
+{"id": "chat-024", "scenario": "chat", "text": "wait is the AWS bill really $12k this month??", "corrected": "wait is the AWS bill really $12k this month??", "notes": "clean"}
+{"id": "chat-025", "scenario": "chat", "text": "just saw the email, thier offer is pretty solid", "corrected": "just saw the email, their offer is pretty solid", "notes": "thier->their"}
+{"id": "chat-026", "scenario": "chat", "text": "ok I definately owe you a coffee", "corrected": "ok I definitely owe you a coffee", "notes": "definately->definitely"}
+{"id": "chat-027", "scenario": "chat", "text": "can someone review my PR when they get a sec? it's a small one", "corrected": "can someone review my PR when they get a sec? it's a small one", "notes": "clean"}
+{"id": "chat-028", "scenario": "chat", "text": "brb grabbing lunch", "corrected": "brb grabbing lunch", "notes": "clean"}
+{"id": "chat-029", "scenario": "chat", "text": "ngl the new coffee machine slaps", "corrected": "ngl the new coffee machine slaps", "notes": "clean"}
+{"id": "chat-030", "scenario": "chat", "text": "we was just talking about that lol", "corrected": "we were just talking about that lol", "notes": "was->were"}
+{"id": "chat-031", "scenario": "chat", "text": "lol yeah that meeting could've been an email", "corrected": "lol yeah that meeting could've been an email", "notes": "clean"}
+{"id": "chat-032", "scenario": "chat", "text": "Mike dont have access to the drive yet, can you add him?", "corrected": "Mike doesn't have access to the drive yet, can you add him?", "notes": "dont->doesn't"}
+{"id": "chat-033", "scenario": "chat", "text": "recieved, thanks! will take a look after lunch", "corrected": "received, thanks! will take a look after lunch", "notes": "recieved->received"}
+{"id": "chat-034", "scenario": "chat", "text": "alot of people are out sick today", "corrected": "a lot of people are out sick today", "notes": "alot->a lot"}
+{"id": "chat-035", "scenario": "chat", "text": "fyi standup is moved to 9:45 today", "corrected": "fyi standup is moved to 9:45 today", "notes": "clean"}
+{"id": "chat-036", "scenario": "chat", "text": "thanks for you're help earlier!!", "corrected": "thanks for your help earlier!!", "notes": "you're->your"}
+{"id": "chat-037", "scenario": "chat", "text": "the client is way happier then last week tbh", "corrected": "the client is way happier than last week tbh", "notes": "then->than"}
+{"id": "chat-038", "scenario": "chat", "text": "just pushed the fix, can you test test it on staging?", "corrected": "just pushed the fix, can you test it on staging?", "notes": "test test->test"}
+{"id": "chat-039", "scenario": "chat", "text": "anyone know were the extra HDMI cables went?", "corrected": "anyone know where the extra HDMI cables went?", "notes": "were->where"}
+{"id": "chat-040", "scenario": "chat", "text": "sorry, wrong chanel 🙃", "corrected": "sorry, wrong channel 🙃", "notes": "chanel->channel"}

@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Launch plan - mock canvas document</title>
+<!-- On Google Docs the manifest puts this script in the page. Here the page loads it itself. -->
+<script src="../src/content/gdocs-page.js"></script>
+<style>
+  body { margin: 0; background: #f1f3f4; font: 14px/1.4 system-ui, sans-serif; color: #202124; }
+  .bar { background: #fff; border-bottom: 1px solid #dadce0; padding: 10px 18px; }
+  .bar b { font-weight: 500; font-size: 18px; }
+  .bar small { color: #5f6368; display: block; }
+  .kix-appview-editor { height: 640px; overflow: auto; }
+  .kix-page-paginated { width: 640px; margin: 18px auto; background: #fff; box-shadow: 0 1px 3px rgba(60,64,67,.3); cursor: text; }
+  canvas { display: block; width: 640px; height: 560px; }
+  .kix-page-paginated { position: relative; }
+  .kix-cursor { position: absolute; pointer-events: none; }
+  .kix-cursor-caret { border-left: 2px solid #000; height: 18px; width: 0; }
+  .kix-cursor-name { position: absolute; left: 0; top: -14px; font-size: 9px; white-space: nowrap; opacity: 0; }
+  .docs-texteventtarget-iframe { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; }
+</style>
+</head>
+<body>
+<!-- A small stand-in for the Google Docs editor, for the tests. Like Docs it draws its text on
+     a canvas (no text in the page), takes clicks to place a selection, mirrors the selection
+     in a hidden editable box inside an iframe, and takes copy and paste on that box. The same
+     text is offered as plain HTML through the #plain link, the way Docs' "mobilebasic" view is.
+     The caret is an element over the page, as in Docs, and so is a collaborator's caret. Add ?readonly to the address for a
+     document that refuses changes, ?nopaste for one that ignores pastes made by scripts, and
+     ?keysonly for one that takes only key presses. -->
+<div class="bar"><b>Launch plan</b><small>Mock document drawn on a canvas (for the tests)</small></div>
+<div style="padding:8px 18px;background:#fff;border-bottom:1px solid #dadce0"><textarea id="note" rows="1" cols="60" aria-label="Comment">I recieved your comment</textarea></div>
+<div class="kix-appview-editor"><div class="kix-page-paginated"><canvas class="kix-canvas-tile-content" id="page" width="1280" height="1120"></canvas><div class="kix-cursor" id="other" style="left:300px;top:66px"><div class="kix-cursor-caret" style="border-color:#d93025"></div><div class="kix-cursor-name">Sam Example</div></div><div class="kix-cursor docs-text-ui-cursor-blink" id="mine" style="display:none"><div class="kix-cursor-caret"></div><div class="kix-cursor-name">You're editing</div></div></div></div>
+<iframe class="docs-texteventtarget-iframe" title="Document input"></iframe>
+<a id="plain" hidden></a>
+<script>
+(() => {
+  const READONLY = new URLSearchParams(location.search).has('readonly');
+  const blocks = [
+    { type: 'h1', text: 'Launch plan' },
+    { type: 'p', text: 'Hi everyone' },
+    { type: 'p', text: 'We recieved the final numbers yesterday and teh launch is on track.' },
+    { type: 'p', text: 'Their going to send the report tomorow.' },
+    { type: 'h2', text: 'Next steps' },
+    { type: 'li', text: 'Review the the budget' },
+    { type: 'li', text: 'Book a room for Friday' },
+    { type: 'p', text: 'Thanks for all your help.' },
+  ];
+  // ?text=… replaces the document with your own paragraphs (one per line).
+  const OWN = new URLSearchParams(location.search).get('text');
+  if (OWN != null) blocks.splice(0, blocks.length, ...OWN.split('\n').map((t) => ({ type: 'p', text: t })));
+  const FONT = { h1: '600 20px system-ui', h2: '600 16px system-ui', p: '14px system-ui', li: '14px system-ui' };
+  const GAP = { h1: 44, h2: 38, p: 30, li: 26 };
+  const SCALE = 2, SHIFT = 6; // drawn at twice the size and nudged, as on a sharp screen
+  const canvas = document.getElementById('page');
+  const ctx = canvas.getContext('2d');
+  let lines = [];
+  let anchor = null, focus = null; // {b: block, o: offset}
+  let box = null;
+  const frame = document.querySelector('.docs-texteventtarget-iframe');
+
+  function layout() {
+    lines = [];
+    let y = 64;
+    blocks.forEach((blk, b) => {
+      ctx.font = FONT[blk.type];
+      const x = blk.type === 'li' ? 80 : 56;
+      const max = 584 - x;
+      const words = blk.text.split(/(?<= )/);
+      let start = 0, cur = '';
+      const push = () => { lines.push({ b, o: start, text: cur, x, y, font: FONT[blk.type], bullet: blk.type === 'li' && start === 0 }); y += 22; start += cur.length; cur = ''; };
+      for (const w of words) {
+        if (cur && ctx.measureText((cur + w).trimEnd()).width > max) push();
+        cur += w;
+      }
+      push();
+      y += GAP[blk.type] - 22;
+    });
+  }
+
+  const order = (p, q) => (p.b - q.b || p.o - q.o);
+  function range() {
+    if (!anchor || !focus) return null;
+    return order(anchor, focus) <= 0 ? [anchor, focus] : [focus, anchor];
+  }
+  function selectedText() {
+    const r = range();
+    if (!r) return '';
+    const [a, z] = r;
+    if (a.b === z.b) return blocks[a.b].text.slice(a.o, z.o);
+    const out = [blocks[a.b].text.slice(a.o)];
+    for (let b = a.b + 1; b < z.b; b++) out.push(blocks[b].text);
+    out.push(blocks[z.b].text.slice(0, z.o));
+    return out.join('\n');
+  }
+
+  function draw() {
+    layout();
+    ctx.setTransform(SCALE, 0, 0, SCALE, -SHIFT, -SHIFT);
+    ctx.clearRect(-100000000, -100000000, 200000000, 200000000);
+    const r = range();
+    for (const ln of lines) {
+      ctx.font = ln.font;
+      if (r && order(r[0], r[1]) !== 0) {
+        const from = r[0].b < ln.b ? 0 : r[0].b === ln.b ? Math.max(0, r[0].o - ln.o) : Infinity;
+        const to = r[1].b > ln.b ? ln.text.length : r[1].b === ln.b ? Math.min(ln.text.length, r[1].o - ln.o) : -1;
+        if (from < to) {
+          ctx.fillStyle = '#c8dbfb';
+          const xa = ln.x + ctx.measureText(ln.text.slice(0, from)).width, xb = ln.x + ctx.measureText(ln.text.slice(0, to)).width;
+          ctx.fillRect(xa, ln.y - 15, xb - xa, 20);
+        }
+      }
+      ctx.fillStyle = '#202124';
+      if (ln.bullet) {
+        ctx.font = '14px Arial';
+        ctx.fillText('\u202d\u25cf\u202c', ln.x - 20, ln.y);
+        ctx.font = ln.font;
+      }
+      ctx.fillText('\u202d' + ln.text.trimEnd() + '\u202c', ln.x, ln.y);
+    }
+    if (box) box.textContent = selectedText();
+    placeCaret();
+    publish();
+  }
+
+  // The caret: an element over the page, shown only when nothing is selected.
+  function placeCaret() {
+    const el = document.getElementById('mine');
+    const r = range();
+    if (!r || order(r[0], r[1]) !== 0) { el.style.display = 'none'; return; }
+    const p = r[0];
+    let ln = null;
+    for (const l of lines) if (l.b === p.b && l.o <= p.o) ln = l;
+    if (!ln) { el.style.display = 'none'; return; }
+    ctx.font = ln.font;
+    const x = ln.x + ctx.measureText(ln.text.slice(0, p.o - ln.o)).width;
+    el.style.display = '';
+    el.style.left = (x - SHIFT / SCALE - 1) + 'px';
+    el.style.top = (ln.y - SHIFT / SCALE - 14) + 'px';
+  }
+
+  // The document as plain HTML, shaped like Docs' mobilebasic view.
+  function publish() {
+    // Like Docs: a space that HTML would drop is written as a no-break space.
+    const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/  /g, '\u00a0 ');
+    let html = '<div class="doc"><div class="doc-content">';
+    let inList = false;
+    for (const blk of blocks) {
+      if (blk.type === 'li' && !inList) { html += '<ul>'; inList = true; }
+      if (blk.type !== 'li' && inList) { html += '</ul>'; inList = false; }
+      const tag = blk.type;
+      html += `<${tag}><span>${esc(blk.text)}</span></${tag}>`;
+    }
+    if (inList) html += '</ul>';
+    html += '</div></div>';
+    document.getElementById('plain').href = 'data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><meta charset="utf-8"><body>' + html);
+  }
+
+  function posAt(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const x = (clientX - rect.left) + SHIFT / SCALE, y = (clientY - rect.top) + SHIFT / SCALE;
+    let best = null;
+    for (const ln of lines) {
+      const d = Math.abs(ln.y - 5 - y);
+      if (!best || d < best.d) best = { ln, d };
+    }
+    const ln = best.ln;
+    ctx.font = ln.font;
+    let o = 0, bestD = Infinity;
+    for (let i = 0; i <= ln.text.length; i++) {
+      const d = Math.abs(ln.x + ctx.measureText(ln.text.slice(0, i)).width - x);
+      if (d < bestD) { bestD = d; o = i; }
+    }
+    return { b: ln.b, o: ln.o + o };
+  }
+
+  function replaceSelection(text) {
+    const r = range();
+    if (!r || READONLY) return;
+    const [a, z] = r;
+    if (a.b !== z.b) return; // enough for the tests
+    const t = blocks[a.b].text;
+    const parts = String(text).split('\n');
+    const tail = t.slice(z.o);
+    blocks[a.b].text = t.slice(0, a.o) + parts[0];
+    let b = a.b;
+    for (let i = 1; i < parts.length; i++) { // a new line starts a new paragraph
+      b++;
+      blocks.splice(b, 0, { type: blocks[a.b].type === 'li' ? 'li' : 'p', text: parts[i] });
+    }
+    const o = blocks[b].text.length;
+    blocks[b].text += tail;
+    anchor = focus = { b, o };
+    window.__edits = (window.__edits || 0) + 1;
+    draw();
+  }
+
+  document.querySelector('.kix-page-paginated').addEventListener('mousedown', (e) => {
+    const p = posAt(e.clientX, e.clientY);
+    if (e.shiftKey && anchor) focus = p;
+    else anchor = focus = p;
+    draw();
+    if (e.isTrusted && box) { // a real click puts the keyboard in the document
+      e.preventDefault();
+      frame.focus();
+      box.focus();
+    }
+  });
+
+  const Q = new URLSearchParams(location.search);
+  function wire() {
+    const d = frame.contentDocument;
+    d.body.innerHTML = '<div contenteditable="true" role="textbox" aria-label="Document content" style="outline:none"></div>';
+    box = d.body.firstChild;
+    box.addEventListener('copy', (e) => {
+      e.clipboardData.setData('text/plain', selectedText());
+      e.preventDefault();
+    });
+    box.addEventListener('paste', (e) => {
+      e.preventDefault();
+      if (Q.has('nopaste') || Q.has('keysonly')) return; // a Docs that ignores pastes made by scripts
+      replaceSelection(e.clipboardData.getData('text/plain'));
+    });
+    box.addEventListener('input', (e) => {
+      if (Q.has('keysonly')) return;
+      if (e.inputType === 'insertText' && e.data) replaceSelection(e.data); // text typed into the box
+    });
+    box.addEventListener('keypress', (e) => {
+      // Key presses made by a script (a real key press arrives as input, above).
+      if (!e.isTrusted && e.key && e.key.length === 1) replaceSelection(e.key);
+    });
+    box.addEventListener('keydown', (e) => {
+      window.__keys = (window.__keys || []).concat(e.key);
+      if (e.key === 'Backspace' || e.key === 'Delete') replaceSelection('');
+      if (e.key === 'Enter') { e.preventDefault(); replaceSelection('\n'); }
+      if (e.key === 'Tab') { e.preventDefault(); replaceSelection('\t'); } // as Docs would indent
+    });
+    draw();
+  }
+  if (frame.contentDocument && frame.contentDocument.body) wire();
+  else frame.addEventListener('load', wire);
+
+  window.__mock = { blocks, selectedText, caret: () => (focus ? { b: focus.b, o: focus.o, text: blocks[focus.b].text } : null),
+    place: (b, o) => { anchor = focus = { b, o }; draw(); frame.focus(); box.focus(); }, lines: () => lines, text: () => blocks.map((b) => b.text).join('\n') };
+})();
+</script>
+</body>
+</html>

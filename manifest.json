@@ -1,0 +1,111 @@
+{
+  "manifest_version": 3,
+  "name": "Athena Writer",
+  "version": "0.10.2",
+  "description": "Open-source writing assistant: underlines mistakes as you type, fixes them all with Tab, rewrites with Claude, explains your team's terms, translates, and saves notes and action items.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Athena Writer",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  },
+  "side_panel": {
+    "default_path": "src/notes/notes.html"
+  },
+  "sidebar_action": {
+    "default_panel": "src/notes/notes.html",
+    "default_title": "Athena Writer Notes",
+    "default_icon": "icons/icon32.png",
+    "open_at_install": false
+  },
+  "background": {
+    "service_worker": "src/background.js",
+    "scripts": [
+      "src/shared/settings.js",
+      "src/shared/debuglog.js",
+      "src/shared/notes.js",
+      "src/shared/kb.js",
+      "src/shared/rules.js",
+      "src/shared/insights.js",
+      "src/shared/style.js",
+      "src/shared/confidence.js",
+      "src/shared/claude.js",
+      "src/shared/plugins.js",
+      "src/shared/aicheck.js",
+      "src/background.js"
+    ]
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "contextMenus",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://api.languagetool.org/*",
+    "https://api.languagetoolplus.com/*",
+    "https://api.mymemory.translated.net/*",
+    "https://api.anthropic.com/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://docs.google.com/document/*"
+      ],
+      "js": [
+        "src/content/gdocs-page.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/shared/settings.js",
+        "src/shared/debuglog.js",
+        "src/shared/kb.js",
+        "src/shared/rules.js",
+        "src/shared/insights.js",
+        "src/shared/style.js",
+        "src/shared/confidence.js",
+        "src/shared/aicheck.js",
+        "src/content/adapters.js",
+        "src/content/markicon.js",
+        "src/content/quiet.js",
+        "src/content/dictate.js",
+        "src/content/ui.js",
+        "src/content/reading.js",
+        "src/content/translate.js",
+        "src/content/content.js",
+        "src/content/gdocs.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "athena-writer@extension",
+      "strict_min_version": "121.0"
+    }
+  }
+}

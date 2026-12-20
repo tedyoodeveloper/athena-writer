@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Athena Writer rule tests</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; }
+    .pass { color: #2a9d5c; } .fail { color: #e5484d; font-weight: 600; }
+    pre { margin: 0 0 6px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Built-in rule tests</h1>
+  <p id="summary">running…</p>
+  <div id="log"></div>
+  <script src="../src/shared/rules.js"></script>
+  <script>
+    // [text, expected rule ids in order, expected first replacement for each]
+    const cases = [
+      ['I recieved teh package.', ['PM_SPELLING', 'PM_SPELLING'], ['received', 'the']],
+      ['This is a apple.', ['PM_A_AN'], ['an']],
+      ['She is an university student.', ['PM_A_AN'], ['a']],
+      ['It took an hour.', []],
+      ['He is an honest man and a European citizen.', []],
+      ['I could of done it.', ['PM_COULD_OF'], ['have']],
+      ['This is better then that.', ['PM_THEN_THAN'], ['than']],
+      ['The the cat sat.', ['PM_REPEATED_WORD'], ['']],
+      ['what i think is fine.', ['PM_I_LOWER'], ['I']],
+      // A lowercase first word is left alone: flagging it cried wolf on chat and technical text (see bench/).
+      ['hi, i need help right away', ['PM_I_LOWER'], ['I']],
+      ['npm install react --save', []],
+      ['I dont think thats right.', ['PM_SPELLING', 'PM_SPELLING'], ["don't", "that's"]],
+      ["I don't think that's right.", []],
+      ["Yes i'm sure.", ['PM_I_LOWER'], ['I']],
+      ['I went home. then I slept.', ['PM_SENTENCE_CAPITAL'], ['Then']],
+      ['See e.g. this case. Also i.e. that.', []],
+      ['Mr. smith arrived.', []],
+      ['Prices rose 3.5 percent.', []],
+      ['Hello , world.', ['PM_SPACE_BEFORE_PUNCT'], [',']],
+      ['Hello  world.', ['PM_DOUBLE_SPACE'], [' ']],
+      ['End.  Next sentence.', []],
+      ['Visit https://example.com/teh/a now.', []],
+      ['Email teh.person@example.com today.', []],
+      ['Run `teh the the` here.', []],
+      ["The dog wagged it's own tail.", ['PM_ITS_OWN'], ['its']],
+      ['Your welcome!', ['PM_YOUR_YOURE'], ["You're"]],
+      ["Don't loose your keys.", ['PM_LOOSE_LOSE'], ['lose']],
+      ['It had a big affect on me.', ['PM_AFFECT_EFFECT'], ['effect']],
+      ['I have alot of work.', ['PM_SPELLING'], ['a lot']],
+      ['Plan A is better.', []],
+      ['We bought an X-ray machine.', []],
+      ['That that is is fine.', []],
+      ['Buy apples,pears and figs.', ['PM_MISSING_SPACE'], [', ']],
+      ['Wait,, what?', ['PM_DOUBLE_PUNCT'], [',']],
+      ['TEH END', ['PM_SPELLING'], ['THE']],
+      ['Wait... and then.', []],
+      ['I could care less.', ['PM_COULD_CARE_LESS'], ["couldn't care less"]],
+      ['An user signed up.', ['PM_A_AN'], ['A']],
+    ];
+
+    let pass = 0;
+    const log = document.getElementById('log');
+    for (const [text, ids, reps = []] of cases) {
+      const got = AthenaWriter.localCheck(text);
+      const gotIds = got.map((i) => i.ruleId);
+      const gotReps = got.map((i) => i.replacements[0]);
+      let ok = JSON.stringify(gotIds) === JSON.stringify(ids);
+      if (ok && reps.length) ok = JSON.stringify(gotReps) === JSON.stringify(reps);
+      // Offsets must point at real text.
+      if (ok) ok = got.every((i) => i.offset >= 0 && i.offset + i.length <= text.length && i.length > 0);
+      if (ok) pass++;
+      const line = document.createElement('pre');
+      line.className = ok ? 'pass' : 'fail';
+      line.textContent = (ok ? 'PASS ' : 'FAIL ') + JSON.stringify(text) +
+        (ok ? '' : `\n     expected ${JSON.stringify(ids)} ${JSON.stringify(reps)}\n     got      ${JSON.stringify(gotIds)} ${JSON.stringify(gotReps)}`);
+      log.append(line);
+    }
+    document.getElementById('summary').textContent =
+      (pass === cases.length ? 'ALL PASSED ' : 'FAILURES ') + `${pass}/${cases.length}`;
+  </script>
+</body>
+</html>

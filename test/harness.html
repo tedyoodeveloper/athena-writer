@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Athena Writer visual harness</title>
+  <!--
+    Runs the content scripts outside the extension (with a stub `chrome` API)
+    against demo.html, for screenshots and quick debugging.
+    Serve the repo first:  python3 -m http.server 8000
+    Then open:             http://localhost:8000/test/harness.html?field=ta&card=0
+      field = ta | inp | ce      card = index of the issue to open (optional)
+  -->
+</head>
+<body>
+  <script>
+    globalThis.chrome = {
+      storage: {
+        sync: { get: async () => ({}), set: async () => {} },
+        local: { get: async () => ({}), set: async () => {} },
+        onChanged: { addListener() {} },
+      },
+      runtime: { id: 'harness', sendMessage: async () => ({ error: 'harness' }), onMessage: { addListener() {} } },
+    };
+  </script>
+  <script>
+    (async () => {
+      const html = await (await fetch('demo.html')).text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      document.head.append(...doc.head.querySelectorAll('style'));
+      document.body.prepend(...doc.body.childNodes);
+      for (const src of ['settings.js', 'kb.js', 'rules.js']) await load('../src/shared/' + src);
+      for (const src of ['adapters.js', 'ui.js', 'translate.js', 'content.js']) await load('../src/content/' + src);
+
+      const q = new URLSearchParams(location.search);
+      const field = document.getElementById(q.get('field') || 'ta');
+      await sleep(100);
+      field.focus();
+      field.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+      await sleep(500);
+      AthenaWriter.ui.debug.render(); // headless Chrome rarely fires requestAnimationFrame
+      if (q.has('card')) AthenaWriter.ui.debug.open(Number(q.get('card')) || 0);
+      document.title = 'ready:' + AthenaWriter.ui.debug.geoms().length;
+    })();
+    function load(src) {
+      return new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = src; s.onload = res; s.onerror = rej;
+        document.head.append(s);
+      });
+    }
+    function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+  </script>
+</body>
+</html>

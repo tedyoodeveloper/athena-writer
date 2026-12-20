@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Athena Writer debug log tests</title>
+  <style>body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; } .pass { color: #2a9d5c; } .fail { color: #e5484d; font-weight: 600; } pre { margin: 0 0 6px; white-space: pre-wrap; }</style>
+</head>
+<body>
+  <h1>Debug log tests</h1>
+  <p id="summary">running…</p>
+  <div id="log"></div>
+  <script>
+    // A fake chrome before the module loads. The first sync.get waits until
+    // releaseSettings() so entries logged before the setting is known can be tested.
+    const BASE = 'chrome-extension://abcdefghijklmnop/';
+    const store = { local: {}, sync: {} };
+    const changeListeners = [];
+    const sent = [];
+    let releaseSettings;
+    const firstSyncGet = new Promise((r) => { releaseSettings = r; });
+    let syncGets = 0;
+    function area(name) {
+      return {
+        get(key) {
+          const s = store[name];
+          const pick = () => {
+            if (key == null) return JSON.parse(JSON.stringify(s));
+            const keys = Array.isArray(key) ? key : [key];
+            const out = {};
+            for (const k of keys) if (k in s) out[k] = JSON.parse(JSON.stringify(s[k]));
+            return out;
+          };
+          if (name === 'sync' && syncGets++ === 0) return firstSyncGet.then(pick);
+          return new Promise((r) => setTimeout(() => r(pick()), Math.random() * 3));
+        },
+        set(obj) {
+          return new Promise((r) => setTimeout(() => {
+            const changes = {};
+            for (const k of Object.keys(obj)) {
+              changes[k] = { oldValue: store[name][k], newValue: JSON.parse(JSON.stringify(obj[k])) };
+              store[name][k] = JSON.parse(JSON.stringify(obj[k]));
+            }
+            changeListeners.forEach((fn) => fn(changes, name));
+            r();
+          }, Math.random() * 3));
+        },
+        remove(key) {
+          return new Promise((r) => setTimeout(() => {
+            const changes = {};
+            for (const k of [].concat(key)) { changes[k] = { oldValue: store[name][k] }; delete store[name][k]; }
+            changeListeners.forEach((fn) => fn(changes, name));
+            r();
+          }, 1));
+        },
+      };
+    }
+    globalThis.chrome = {
+      storage: { local: area('local'), sync: area('sync'), onChanged: { addListener: (fn) => changeListeners.push(fn) } },
+      runtime: {
+        sendMessage(msg) { sent.push(JSON.parse(JSON.stringify(msg))); return Promise.reject(new Error('no receiver')); },
+        getManifest: () => ({ version: '9.8.7' }),
+        getURL: (p) => BASE + (p || ''),
+      },
+    };
+  </script>
+  <script src="../src/shared/settings.js"></script>
+  <script src="../src/shared/debuglog.js"></script>
+  <script>
+    (async function () {
+      const PM = AthenaWriter;
+      const D = PM.debug;
+      const out = document.getElementById('log');
+      let pass = 0, total = 0;
+      function check(name, ok, detail) {
+        total++;
+        if (ok) pass++;
+        const p = document.createElement('pre');
+        p.className = ok ? 'pass' : 'fail';
+        p.textContent = (ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  — ' + detail : '');
+        out.append(p);
+      }
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const sentEntries = () => sent.flatMap((m) => m.entries || []);
+      const setSync = (v) => chrome.storage.sync.set({ debugLogEnabled: v });
+
+      try {
+        // --- before the setting is known -------------------------------------------
+        check('module installs PM.debug with the API', D && ['enabled', 'log', 'error', 'catchErrors', 'clip', 'around', 'read', 'clear', 'append', 'flush']
+          .every((k) => typeof D[k] === 'function') && D.writer === false && D.MAX_ENTRIES === 500);
+        check('off until the setting loads', D.enabled() === false);
+        for (let i = 0; i < 60; i++) D.log('info', 'early ' + i);
+        await wait(450);
+        check('nothing sent before the setting loads', sent.length === 0);
+
+        // The setting loads as off: early entries are dropped.
+        store.sync.debugLogEnabled = false;
+        releaseSettings();
+        await wait(20);
+        check('setting loads as off', D.enabled() === false);
+        await wait(450);
+        check('early entries dropped when off', sent.length === 0, String(sent.length));
+
+        // --- off means nothing happens ---------------------------------------------
+        D.log('wrong', 'should not be kept', { a: 1 });
+        D.error('x', new Error('nope'));
+        await D.flush();
+        await wait(450);
+        check('off: nothing sent', sent.length === 0);
+        check('off: nothing stored', !('debugLog' in store.local));
+
+        // --- turning it on through the change event --------------------------------
+        await setSync(true);
+        check('on after storage change', D.enabled() === true);
+        D.log('wrong', 'Flagged "everyone"', { rule: 'comma', n: 3 });
+        check('not sent at once (buffered)', sent.length === 0);
+        await wait(500);
+        check('flushed after 400 ms', sent.length === 1 && sent[0].type === 'pm-debug-log', JSON.stringify(sent.map((m) => m.type)));
+        const e = sentEntries()[0] || {};
+        check('entry has every field', ['id', 't', 'kind', 'where', 'v', 'msg', 'data'].every((k) => k in e), Object.keys(e).join(','));
+        check('entry kind and msg', e.kind === 'wrong' && e.msg === 'Flagged "everyone"');
+        check('entry time is now', Math.abs(Date.now() - e.t) < 2000);
+        check('entry version from manifest', e.v === '9.8.7', e.v);
+        check('where is the host on a web page', e.where === location.host, e.where);
+        check('data copied', e.data && e.data.rule === 'comma' && e.data.n === 3);
+        check('sendMessage rejection swallowed', true);
+
+        // --- flush by count -------------------------------------------------------
+        sent.length = 0;
+        for (let i = 0; i < 20; i++) D.log('check', 'n' + i);
+        check('20 waiting flush at once', sent.length === 1 && sent[0].entries.length === 20, String(sent.length));
+        for (let i = 0; i < 3; i++) D.log('check', 'm' + i);
+        await D.flush();
+        check('flush() sends what is waiting', sent.length === 2 && sent[1].entries.length === 3);
+        const ids = new Set(sentEntries().map((x) => x.id));
+        check('ids are unique', ids.size === 23, String(ids.size));
+
+        // --- limits ---------------------------------------------------------------
+        sent.length = 0;
+        D.log('info', 'x'.repeat(1000));
+        D.log('info', 'big', { text: 'y'.repeat(6000) });
+        D.log('info', 'small', { text: 'z'.repeat(100) });
+        await D.flush();
+        const [m1, m2, m3] = sentEntries();
+        check('msg cut to 300', m1.msg.length === 300, String(m1.msg.length));
+        check('big data truncated', m2.data && m2.data.truncated === true && typeof m2.data.preview === 'string');
+        check('preview is 1,500 characters', m2.data.preview.length === 1500 && m2.data.preview.startsWith('{"text":"yyy'), String(m2.data.preview.length));
+        check('small data kept', m3.data.text.length === 100);
+        check('entries under 4,000 characters', JSON.stringify(m2).length <= 4000, String(JSON.stringify(m2).length));
+
+        // --- JSON safety ----------------------------------------------------------
+        sent.length = 0;
+        const cyc = { name: 'loop', list: [1, 2] };
+        cyc.self = cyc;
+        cyc.list.push(cyc);
+        D.log('info', 'safe', { fn() {}, err: new TypeError('bad type'), cyc, undef: undefined, nan: NaN, when: new Date(0), big: 10n, sym: Symbol('s') });
+        await D.flush();
+        const sd = sentEntries()[0].data;
+        check('functions dropped', !('fn' in sd));
+        check('Errors become { message }', sd.err && sd.err.message === 'bad type' && Object.keys(sd.err).length === 1, JSON.stringify(sd.err));
+        check('cycles guarded', sd.cyc.self === '[Circular]' && sd.cyc.list[2] === '[Circular]', JSON.stringify(sd.cyc));
+        check('undefined and symbols dropped', !('undef' in sd) && !('sym' in sd));
+        check('NaN, Date and BigInt made JSON-safe', sd.nan === null && sd.when === '1970-01-01T00:00:00.000Z' && sd.big === '10');
+        let threw = false;
+        try { D.log(); D.log(null, null, null); D.log('info', { toString() { throw new Error('x'); } }); } catch (err) { threw = true; }
+        check('log never throws', !threw);
+        await D.flush();
+
+        // --- error() --------------------------------------------------------------
+        sent.length = 0;
+        const err = new Error('Kaboom');
+        err.stack = ['Error: Kaboom', `    at f (${BASE}src/content/main.js:10:5)`, `    at g (${BASE}src/shared/rules.js:2:1)`,
+          '    at h (x.js:1:1)', '    at i (x.js:1:1)', '    at j (x.js:1:1)', '    at k (x.js:1:1)', '    at l (x.js:1:1)'].join('\n');
+        D.error('check', err, { where2: 'docs' });
+        D.error('plain', 'just text');
+        await D.flush();
+        const [er1, er2] = sentEntries();
+        check('error kind and msg', er1.kind === 'error' && er1.msg === 'check: Kaboom', er1.msg);
+        check('error keeps extra data', er1.data.where2 === 'docs');
+        check('stack cut to 6 lines', er1.data.stack.split('\n').length === 6, String(er1.data.stack.split('\n').length));
+        check('extension prefix removed from stack', !er1.data.stack.includes('chrome-extension://') && er1.data.stack.includes('(src/content/main.js:10:5)'));
+        check('error() with a string', er2.msg === 'plain: just text' && er2.data.stack === '');
+
+        // --- clip and around ------------------------------------------------------
+        check('clip collapses whitespace', D.clip('a \n\t b   c') === 'a b c');
+        check('clip default 200 with …', D.clip('x'.repeat(500)).length === 200 && D.clip('x'.repeat(500)).endsWith('…'));
+        check('clip custom max', D.clip('abcdefghij', 5) === 'abcd…', D.clip('abcdefghij', 5));
+        check('clip leaves short text alone', D.clip('short', 10) === 'short');
+        check('clip handles null', D.clip(null) === '');
+        const s1 = 'Hello everyone this is a test';
+        check('around marks the flagged part', D.around(s1, 6, 8) === 'Hello ⟦everyone⟧ this is a test', D.around(s1, 6, 8));
+        check('around pads and marks cuts with …', D.around('0123456789ABCDEFGHIJ', 10, 2, 3) === '…789⟦AB⟧CDE…', D.around('0123456789ABCDEFGHIJ', 10, 2, 3));
+        check('around stops at line breaks', D.around('first line\nHi everyone thanks\nlast line', 14, 8) === 'Hi ⟦everyone⟧ thanks',
+          D.around('first line\nHi everyone thanks\nlast line', 14, 8));
+        check('around default pad 80', D.around('a'.repeat(200) + 'X' + 'b'.repeat(200), 200, 1) === '…' + 'a'.repeat(80) + '⟦X⟧' + 'b'.repeat(80) + '…');
+        check('around clamps bad offsets', D.around('abc', 10, 5) === 'abc⟦⟧', D.around('abc', 10, 5));
+
+        // Masking with a fake PM.aiMask (digits hidden), both return shapes.
+        PM.aiMask = (t) => String(t).replace(/\d/g, '•');
+        check('clip masks private data', D.clip('card 4111 1111') === 'card •••• ••••', D.clip('card 4111 1111'));
+        check('around masks private data', D.around('pay 4111 now', 4, 4) === 'pay ⟦••••⟧ now', D.around('pay 4111 now', 4, 4));
+        PM.aiMask = (t) => ({ text: String(t).replace(/\d/g, '#'), spans: [] });
+        check('aiMask object result uses .text', D.clip('pin 1234') === 'pin ####', D.clip('pin 1234'));
+        PM.aiMask = () => { throw new Error('mask broke'); };
+        check('aiMask failure is caught', D.clip('pin 1234') === 'pin 1234');
+        delete PM.aiMask;
+
+        // --- writer mode ----------------------------------------------------------
+        sent.length = 0;
+        D.writer = true;
+        D.log('report', 'User reported a problem', { site: 'docs.google.com' });
+        await D.flush();
+        let stored = await D.read();
+        check('writer appends directly', stored.length === 1 && stored[0].kind === 'report', String(stored.length));
+        check('writer sends nothing', sent.length === 0);
+        D.writer = false;
+
+        // --- append ---------------------------------------------------------------
+        await D.clear();
+        check('clear empties the log', (await D.read()).length === 0);
+        const mk = (i) => ({ id: 'e' + i, t: i, kind: 'info', where: 't', v: '', msg: 'm' + i, data: null });
+        await Promise.all(Array.from({ length: 20 }, (_, i) => D.append([mk(i)])));
+        stored = await D.read();
+        check('20 concurrent appends keep all 20', stored.length === 20, String(stored.length));
+        check('oldest first', stored[0].id === 'e0' && stored[19].id === 'e19');
+        await D.append(Array.from({ length: 600 }, (_, i) => mk(100 + i)));
+        stored = await D.read();
+        check('capped at 500', stored.length === 500, String(stored.length));
+        check('cap keeps the newest', stored[0].id === 'e200' && stored[499].id === 'e699', stored[0].id + '..' + stored[499].id);
+        await D.clear();
+        await D.append([null, 'text', 5, [], { kind: 7 }, { msg: 'no kind' }, new Error('x'), mk(1)]);
+        stored = await D.read();
+        check('bad entries ignored', stored.length === 1 && stored[0].id === 'e1', String(stored.length));
+        await D.append([]);
+        check('empty append is fine', (await D.read()).length === 1);
+
+        // --- catchErrors ----------------------------------------------------------
+        sent.length = 0;
+        D.catchErrors();
+        D.catchErrors();
+        const ours = new Error('ours');
+        ours.stack = `Error: ours\n    at x (${BASE}src/content/main.js:1:1)`;
+        window.dispatchEvent(new ErrorEvent('error', { message: 'ours', filename: BASE + 'src/content/main.js', lineno: 1, colno: 2, error: ours }));
+        const theirs = new Error('theirs');
+        theirs.stack = 'Error: theirs\n    at y (https://example.com/app.js:1:1)';
+        window.dispatchEvent(new ErrorEvent('error', { message: 'theirs', filename: 'https://example.com/app.js', error: theirs }));
+        window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', { promise: Promise.resolve(), reason: ours }));
+        window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', { promise: Promise.resolve(), reason: theirs }));
+        await D.flush();
+        const caught = sentEntries();
+        check('catchErrors logs extension errors once (idempotent)', caught.filter((x) => x.msg === 'Uncaught error: ours').length === 1,
+          caught.map((x) => x.msg).join(' | '));
+        check('catchErrors records file without prefix', caught[0] && caught[0].data.file === 'src/content/main.js', caught[0] && caught[0].data.file);
+        check('catchErrors logs extension rejections', caught.filter((x) => x.msg === 'Unhandled promise: ours').length === 1);
+        check('catchErrors ignores page errors', !caught.some((x) => /theirs/.test(x.msg)));
+        check('catchErrors total', caught.length === 2, String(caught.length));
+
+        // --- turning it off again -------------------------------------------------
+        await setSync(false);
+        check('off after storage change', D.enabled() === false);
+        sent.length = 0;
+        D.log('info', 'after off');
+        await wait(450);
+        check('off again: nothing sent', sent.length === 0);
+        await setSync(true);
+        D.log('info', 'pending');
+        await setSync(false);
+        await wait(450);
+        check('turning off drops what was waiting', sent.length === 0);
+
+        // --- no chrome at all (last) ----------------------------------------------
+        delete globalThis.chrome;
+        delete PM.debug;
+        await new Promise((res, rej) => {
+          const sc = document.createElement('script');
+          sc.src = '../src/shared/debuglog.js?again';
+          sc.onload = res;
+          sc.onerror = rej;
+          document.body.append(sc);
+        });
+        const N = PM.debug;
+        let quiet = true;
+        try {
+          N.catchErrors();
+          N.log('error', 'x', { a: 1 });
+          N.error('w', new Error('e'));
+          await N.flush();
+          await N.append([{ kind: 'info' }]);
+          await N.clear();
+        } catch (err) { quiet = false; }
+        check('no chrome: everything is a quiet no-op', quiet && N !== D);
+        check('no chrome: read() is []', Array.isArray(await N.read()) && (await N.read()).length === 0);
+        check('no chrome: enabled() is false', N.enabled() === false);
+        check('no chrome: clip still works', N.clip('a  b') === 'a b');
+      } catch (err) {
+        check('test run threw', false, err && err.stack);
+      }
+
+      const summary = document.getElementById('summary');
+      summary.textContent = pass === total ? `ALL PASSED ${pass}/${total}` : `FAILURES ${pass}/${total}`;
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Athena Writer fix confidence tests</title>
+  <style>body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; } .pass { color: #2a9d5c; } .fail { color: #e5484d; font-weight: 600; } pre { margin: 0 0 6px; white-space: pre-wrap; }</style>
+</head>
+<body>
+  <h1>Fix confidence tests</h1>
+  <p id="summary">running…</p>
+  <div id="log"></div>
+  <script src="../src/shared/confidence.js"></script>
+  <script>
+    const PM = AthenaWriter;
+    const log = document.getElementById('log');
+    let pass = 0;
+    let total = 0;
+    function check(name, ok, detail) {
+      total++;
+      if (ok) pass++;
+      const line = document.createElement('pre');
+      line.className = ok ? 'pass' : 'fail';
+      line.textContent = (ok ? 'PASS ' : 'FAIL ') + name + (ok || detail === undefined ? '' : '\n     got ' + JSON.stringify(detail));
+      log.append(line);
+    }
+    const lt = (text, replacements, type = 'spelling', ruleId = 'MORFOLOGIK_RULE_EN_US') =>
+      ({ offset: 0, length: text.length, text, type, ruleId, message: '', replacements });
+
+    try {
+      // ---- editCost ----
+      const near = (a, b) => Math.abs(a - b) < 1e-6;
+      const costs = [
+        ['teh', 'the', 0.8], ['dont', "don't", 0.2], ['dont', 'don\u2019t', 0.2], ['hi', 'Hi', 0],
+        ['begining', 'beginning', 0.6], ['accomodate', 'accommodate', 0.6], ['definately', 'definitely', 1],
+        ['nee', 'need', 1], ['nee', 'née', 2], ['inwant', 'in want', 1], ['inwant', 'infant', 1],
+        ['somwethings', 'something', 2], ['word ,', 'word,', 0.2], [' ,', ',', 0.2], ['recieved', 'received', 0.8],
+        ['', 'abc', 3], ['abc', 'abc', 0],
+      ];
+      for (const [a, b, want] of costs) {
+        const got = PM.editCost(a, b);
+        check(`editCost(${JSON.stringify(a)}, ${JSON.stringify(b)}) = ${want}`, near(got, want), got);
+      }
+      check('editCost is case-insensitive both ways', PM.editCost('HELLO', 'hello') === 0);
+
+      // ---- rankFixes: the real LanguageTool sample ----
+      const nee = lt('nee', ['née', 'need', 'new'], 'grammar', 'NEE');
+      const neeR = PM.rankFixes(nee);
+      check('nee: not confident', neeR.confident === false, neeR);
+      check('nee: need first', neeR.replacements[0] === 'need', neeR.replacements);
+      check('nee: née last', neeR.replacements[2] === 'née', neeR.replacements);
+      check('nee: input not mutated', JSON.stringify(nee.replacements) === JSON.stringify(['née', 'need', 'new']));
+      const inwant = PM.rankFixes(lt('inwant', ['infant', 'in want']));
+      const im = PM.rankFixes(lt('im', ['IM', "I'm", 'in', 'is']));
+      check('a lowercase word guessed as an acronym ("im" -> "IM") is not sure', im.confident === false, JSON.stringify(im));
+      const usa = PM.rankFixes(lt('Teh', ['The', 'Tech']));
+      check('a capitalized word is still ranked as before', usa.confident === true && usa.replacements[0] === 'The', JSON.stringify(usa));
+      check('inwant: not confident', inwant.confident === false, inwant);
+      const som = PM.rankFixes(lt('somwethings', ['Something']));
+      check('somwethings: not confident', som.confident === false, som);
+      const dont = PM.rankFixes(lt('dont', ["don't"], 'spelling', 'EN_CONTRACTION_SPELLING'));
+      check('dont: confident', dont.confident === true, dont);
+      check("dont: don't", dont.replacements[0] === "don't");
+      const hi = PM.rankFixes(lt('hi', ['Hi'], 'punctuation', 'UPPERCASE_SENTENCE_START'));
+      check('hi: confident', hi.confident === true, hi);
+
+      // ---- rankFixes: common typos ----
+      const rec = PM.rankFixes(lt('recieved', ['received', 'relieved']));
+      check('recieved: confident', rec.confident === true, rec);
+      check('recieved: received first', rec.replacements[0] === 'received', rec.replacements);
+      const teh = PM.rankFixes(lt('teh', ['the', 'tech', 'ten']));
+      check('teh: confident', teh.confident === true, teh);
+      check('teh: the first', teh.replacements[0] === 'the', teh.replacements);
+      const def = PM.rankFixes(lt('definately', ['definitely']));
+      check('definately: confident', def.confident === true, def);
+      const beg = PM.rankFixes(lt('begining', ['beginning']));
+      check('begining: confident', beg.confident === true, beg);
+      const acc = PM.rankFixes(lt('accomodate', ['accommodate']));
+      check('accomodate: confident', acc.confident === true, acc);
+      const sep = PM.rankFixes(lt('seperate', ['separate', 'desperate']));
+      check('seperate: confident', sep.confident === true, sep);
+      check('seperate: separate first', sep.replacements[0] === 'separate', sep.replacements);
+      const reorder = PM.rankFixes(lt('teh', ['tech', 'the']));
+      check('teh: reorders the ahead of tech', reorder.replacements[0] === 'the' && reorder.confident, reorder);
+
+      // ---- rankFixes: grammar ----
+      const their = PM.rankFixes(lt('their', ['there', "they're"], 'grammar', 'THEIR_IS'));
+      check('their: not confident', their.confident === false, their);
+      const a = PM.rankFixes(lt('a', ['an'], 'grammar', 'EN_A_VS_AN'));
+      check('a -> an (single grammar): confident', a.confident === true, a);
+      const comma = PM.rankFixes(lt('word ,', ['word,'], 'punctuation', 'COMMA_PARENTHESIS_WHITESPACE'));
+      check('space before comma: confident', comma.confident === true, comma);
+      const commaSpell = PM.rankFixes(lt(' ,', [','], 'spelling', 'X'));
+      check('punctuation-only change is cheap even as spelling', commaSpell.confident === true, commaSpell);
+      const multi = PM.rankFixes(lt('could of', ['could have', 'could'], 'grammar', 'COULD_OF'));
+      check('multi-word text keeps order', multi.replacements[0] === 'could have' && multi.replacements[1] === 'could', multi);
+      const multiBad = PM.rankFixes(lt('a lot', ['a lot of', 'allot'], 'grammar', 'X'));
+      check('multi-word: not confident when first is not the best', multiBad.confident === false, multiBad);
+
+      // ---- rankFixes: spelling limits ----
+      const far = PM.rankFixes(lt('cat', ['dog']));
+      check('cat -> dog: not confident', far.confident === false, far);
+      const farGrammar = PM.rankFixes(lt('cat', ['dog'], 'grammar', 'X'));
+      check('single grammar suggestion is confident even when far', farGrammar.confident === true);
+      const long = PM.rankFixes(lt('accomodation', ['acommodation']));
+      check('long word, distance 1.2: confident (limit 1.3)', long.confident === true, long);
+      const short = PM.rankFixes(lt('cta', ['coat']));
+      check('short word, distance > 1: not confident', short.confident === false, short);
+
+      // ---- rankFixes: special sources ----
+      check('no replacements: not confident', JSON.stringify(PM.rankFixes(lt('xyz', []))) === '{"replacements":[],"confident":false}');
+      check('missing replacements: not confident', PM.rankFixes({ text: 'x' }).confident === false);
+      const pm = PM.rankFixes({ ...lt('somwethings', ['something', 'somethings']), ruleId: 'PM_SPELLING' });
+      check('PM_SPELLING: confident regardless', pm.confident === true, pm);
+      check('PM_ rule: order kept', pm.replacements[0] === 'something');
+      const ins = PM.rankFixes({ ...lt('this text', ['That text']), source: 'insight', ruleId: 'INS_1', autoFix: false });
+      check('insight autoFix false: not confident', ins.confident === false, ins);
+      const insOn = PM.rankFixes({ ...lt('this text', ['That text']), source: 'insight', ruleId: 'INS_1', autoFix: true });
+      check('insight autoFix true: confident', insOn.confident === true, insOn);
+      const insUnset = PM.rankFixes({ ...lt('this text', ['That text']), source: 'insight', ruleId: 'INS_1' });
+      check('insight autoFix unset: not confident', insUnset.confident === false, insUnset);
+      const optOut = PM.rankFixes({ ...lt('dont', ["don't"]), autoFix: false });
+      check('autoFix false on any issue: not confident', optOut.confident === false, optOut);
+      const pmOptOut = PM.rankFixes({ ...lt('teh', ['the']), ruleId: 'PM_SPELLING', autoFix: false });
+      check('autoFix false beats PM_ rule', pmOptOut.confident === false);
+      const many = PM.rankFixes(lt('teh', ['ten', 'tea', 'tee', 'tel', 'tex', 'tet', 'tep', 'teg', 'the', 'thee']));
+      check('only the first 8 are ranked; the rest keep their place', many.replacements[8] === 'the' && many.replacements.length === 10, many.replacements);
+
+      // ---- mergeLocal ----
+      const primary = [
+        { offset: 6, length: 3, ruleId: 'NEE', text: 'nee' },
+        { offset: 0, length: 2, ruleId: 'UPPERCASE_SENTENCE_START', text: 'hi' },
+      ];
+      const iLower = { offset: 4, length: 1, ruleId: 'PM_I_LOWER', text: 'i' };
+      const overlapping = { offset: 7, length: 1, ruleId: 'PM_X', text: 'e' };
+      const touching = { offset: 2, length: 1, ruleId: 'PM_Y', text: ',' };
+      const touchingEnd = { offset: 9, length: 2, ruleId: 'PM_Z', text: ' h' };
+      const local = [touchingEnd, overlapping, iLower, touching];
+      const primaryCopy = JSON.stringify(primary);
+      const localCopy = JSON.stringify(local);
+      const merged = PM.mergeLocal(primary, local);
+      check('mergeLocal keeps PM_I_LOWER between primaries', merged.includes(iLower), merged);
+      check('mergeLocal drops overlapping local', !merged.includes(overlapping));
+      check('mergeLocal drops local touching a primary end', !merged.includes(touching));
+      check('mergeLocal drops local touching a primary start', !merged.includes(touchingEnd));
+      check('mergeLocal sorted by offset', JSON.stringify(merged.map((x) => x.offset)) === '[0,4,6]', merged.map((x) => x.offset));
+      check('mergeLocal does not mutate inputs', JSON.stringify(primary) === primaryCopy && JSON.stringify(local) === localCopy && primary[0].offset === 6);
+      check('mergeLocal with no primary keeps all local', PM.mergeLocal([], local).length === 4);
+      check('mergeLocal tolerates missing arrays', PM.mergeLocal(null, undefined).length === 0);
+    } catch (err) {
+      check('no exception: ' + err.message, false);
+    }
+
+    document.getElementById('summary').textContent =
+      (pass === total ? 'ALL PASSED ' : 'FAILURES ') + `${pass}/${total}`;
+  </script>
+</body>
+</html>

@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Athena Writer insights tests</title>
+  <style>body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; } .pass { color: #2a9d5c; } .fail { color: #e5484d; font-weight: 600; } pre { margin: 0 0 6px; white-space: pre-wrap; }</style>
+</head>
+<body>
+  <h1>Insights tests</h1>
+  <p id="summary">running…</p>
+  <div id="log"></div>
+  <script src="../src/shared/kb.js"></script>
+  <script src="../src/shared/insights.js"></script>
+  <script>
+    const PM = AthenaWriter;
+    const log = document.getElementById('log');
+    let pass = 0, total = 0;
+    function check(name, ok, detail) {
+      total++;
+      if (ok) pass++;
+      const p = document.createElement('pre');
+      p.className = ok ? 'pass' : 'fail';
+      p.textContent = (ok ? 'PASS ' : 'FAIL ') + name + (ok || detail === undefined ? '' : '  — ' + detail);
+      log.append(p);
+    }
+    const now = new Date(2026, 11, 18, 10, 0); // Friday
+    const ymd = (d) => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null;
+    const run = (text, opts) => PM.insightCheck(text, Object.assign({ now }, opts || {}));
+    const of = (text, type, opts) => run(text, opts).filter((i) => i.type === type);
+    const show = (list) => JSON.stringify(list.map((i) => [i.ruleId, i.offset, i.text, i.replacements, i.action && i.action.due]));
+    const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+    // ------------------------------------------------------------ resolveDate
+    const rd = (p, n) => ymd(PM.resolveDate(p, n || now));
+    [
+      ['today', '2026-12-18'], ['tonight', '2026-12-18'], ['tomorrow', '2026-12-19'],
+      ['EOD', '2026-12-18'], ['end of day', '2026-12-18'], ['EOW', '2026-12-18'],
+      ['end of the week', '2026-12-18'], ['next week', '2026-12-21'], ['Friday', '2026-12-25'],
+      ['by Friday', '2026-12-25'], ['Monday', '2026-12-21'], ['next Monday', '2026-12-21'],
+      ['next Friday', '2026-12-25'], ['this Saturday', '2026-12-19'], ['Dec 22', '2026-12-22'],
+      ['December 22nd', '2026-12-22'], ['12/22', '2026-12-22'], ['Jan 5', '2027-01-05'],
+      ['Dec 15', '2026-12-15'], ['Dec 1', '2027-12-01'], ['in 3 days', '2026-12-21'],
+      ['in two weeks', '2027-01-01'], ['22 December', '2026-12-22'], ['1/4/2027', '2027-01-04'],
+    ].forEach(([p, want]) => check(`resolveDate "${p}"`, rd(p) === want, rd(p)));
+    check('resolveDate rejects Feb 30 and nonsense', PM.resolveDate('Feb 30', now) === null && PM.resolveDate('banana', now) === null);
+    check('resolveDate EOW said on a Saturday is next Friday', rd('EOW', new Date(2026, 11, 19)) === '2026-12-25', rd('EOW', new Date(2026, 11, 19)));
+    check('resolveDate returns local midnight', PM.resolveDate('tomorrow', now).getHours() === 0);
+    check('formatDue', PM.formatDue(new Date(2026, 11, 25)) === 'Fri, Dec 25', PM.formatDue(new Date(2026, 11, 25)));
+
+    // ------------------------------------------------------------ promises
+    let r = of("I'll send the plan by Friday.", 'promise');
+    check('promise: basic hit', r.length === 1 && r[0].offset === 0 && r[0].text === "I'll send" && r[0].length === 9, show(r));
+    check('promise: shape', r[0] && r[0].ruleId === 'PM_PROMISE' && r[0].shortMessage === 'Promise' && r[0].source === 'insight'
+      && r[0].autoFix === false && eq(r[0].replacements, []) && r[0].message === "Sounds like something you'll need to do.");
+    check('promise: action', r[0] && eq(r[0].action, { kind: 'add-action', text: "I'll send the plan by Friday.", due: '2026-12-25', dueLabel: 'Fri, Dec 25' }),
+      r[0] && JSON.stringify(r[0].action));
+    r = of('Thanks! I will get back to you tomorrow.', 'promise');
+    check('promise: "I will get back" + tomorrow', r.length === 1 && r[0].offset === 8 && r[0].text === 'I will get back' && r[0].action.due === '2026-12-19'
+      && r[0].action.text === 'I will get back to you tomorrow.', show(r));
+    r = of("we'll follow up next week with the deck", 'promise');
+    check('promise: "we\'ll follow up" next week', r.length === 1 && r[0].text === "we'll follow up" && r[0].action.due === '2026-12-21', show(r));
+    r = of('Let me check and get back to you.', 'promise');
+    check('promise: "Let me check", no due', r.length === 1 && r[0].text === 'Let me check' && r[0].action.due === null && r[0].action.dueLabel === null, show(r));
+    r = of("I'm going to review it today.", 'promise');
+    check('promise: "I\'m going to review" today', r.length === 1 && r[0].text === "I'm going to review" && r[0].action.due === '2026-12-18', show(r));
+    r = of('I’ll share the deck by December 22nd.', 'promise');
+    check('promise: curly apostrophe + month date', r.length === 1 && r[0].text === 'I’ll share' && r[0].action.due === '2026-12-22', show(r));
+    r = of("I'll also send the notes EOD", 'promise');
+    check('promise: adverb inside span + EOD', r.length === 1 && r[0].text === "I'll also send" && r[0].action.due === '2026-12-18', show(r));
+    check('promise: within a week', (of('I will follow up within a week.', 'promise')[0] || {}).action.due === '2026-12-25');
+    check('promise: in 3 days', (of("I'll draft it in 3 days.", 'promise')[0] || {}).action.due === '2026-12-21');
+    check('promise: by 12/22', (of("I'll confirm by 12/22.", 'promise')[0] || {}).action.due === '2026-12-22');
+    check('promise: next Monday', (of("We'll book the room for next Monday.", 'promise')[0] || {}).action.due === '2026-12-21');
+    check('promise: EOW is today on a Friday', (of("I'll finish it by EOW", 'promise')[0] || {}).action.due === '2026-12-18');
+    r = of('Great call. I’ll send the recap by Wednesday. Thanks!', 'promise');
+    check('promise: action is just its sentence', r.length === 1 && r[0].offset === 12 && r[0].action.text === 'I’ll send the recap by Wednesday.' && r[0].action.due === '2026-12-23', show(r));
+    r = of("I'll review it tonight and get back to you by Thursday.", 'promise');
+    check('promise: deadline beats an earlier date', r.length === 1 && r[0].action.due === '2026-12-24', show(r));
+    r = of('Hi Sam,\nI will call you on Monday.', 'promise');
+    check('promise: offset after a line break', r.length === 1 && r[0].offset === 8 && r[0].action.due === '2026-12-21' && r[0].action.text === 'I will call you on Monday.', show(r));
+    r = of("I'll write " + 'a very long note '.repeat(30) + 'by Friday.', 'promise');
+    check('promise: action text capped at 300 chars', r.length === 1 && r[0].action.text.length <= 300, r[0] && r[0].action.text.length);
+    r = of('I’ll send it to Dr. Lee by Friday.', 'promise');
+    check('promise: abbreviation does not split the sentence', r.length === 1 && r[0].action.due === '2026-12-25', show(r));
+    [
+      'Will you send the plan by Friday?',
+      "I'll send it over, okay?",
+      "I won't send it.",
+      'I will not send it until Monday.',
+      'If you want, I’ll send the file.',
+      'I would send it if I could.',
+      'I sent the plan yesterday.',
+      'I was going to send it.',
+      'He wrote "I\'ll send it Friday" in the chat.',
+      'Let me know if you need anything.',
+      "You'll send the report by Friday.",
+      "I'll be there in 5 min",
+      "Maybe I'll check later.",
+      "I'll never forward that.",
+      'AI will review the code.',
+      "> I'll send it Friday",
+      "He said I'll review it, but I doubt it.",
+      'Do you want me to send it? I might.',
+      'In this essay I am going to write about my village.',
+      'I think that we will order everything online.',
+      'The first person I will call is my mom.',
+      'When we will finish work we can go home.',
+      '"Fine. I\'ll pay the bill," she said.',
+      '// We will check this in a later step',
+      'I will write about my summer.',
+    ].forEach((t) => check(`promise: not flagged: ${t}`, of(t, 'promise').length === 0, show(of(t, 'promise'))));
+
+    // ------------------------------------------------------------ team style
+    const kb = [
+      { id: 'k1', term: 'allowlist', aliases: [], definition: '', links: [], matchCase: false, avoid: ['whitelist', 'white list'] },
+      { id: 'k2', term: 'GitHub', aliases: [], definition: '', links: [], matchCase: true, avoid: ['Github'] },
+      { id: 'k3', term: 'Zeta', aliases: ['Z'], definition: '', links: [], matchCase: false },
+      { id: 'k4', term: 'to be decided', aliases: [], avoid: ['TBD'] },
+    ];
+    r = of('Add it to the whitelist.', 'term', { kb });
+    check('term: hit', r.length === 1 && r[0].offset === 14 && r[0].text === 'whitelist' && eq(r[0].replacements, ['allowlist'])
+      && r[0].ruleId === 'PM_TERM:k1' && r[0].autoFix === true && r[0].shortMessage === 'Team style'
+      && r[0].message === 'Your team writes “allowlist”.', show(r));
+    r = of('Whitelist the IP. Then whitelist more.', 'term', { kb });
+    check('term: capitalized at sentence start only', r.length === 2 && r[0].replacements[0] === 'Allowlist' && r[1].replacements[0] === 'allowlist', show(r));
+    r = of('Put it on the white  list today', 'term', { kb });
+    check('term: multi-word avoid, longest first', r.length === 1 && r[0].text === 'white  list', show(r));
+    r = of('Github and GITHUB and github but GitHub is right', 'term', { kb });
+    check('term: every casing but the exact term', r.length === 3 && r.every((i) => i.replacements[0] === 'GitHub'), show(r));
+    check('term: WHITELIST flagged', of('WHITELIST', 'term', { kb }).length === 1);
+    [
+      'Add it to the allowlist.', 'They were whitelisted.', 'see github.com/acme/repo', 'https://github.com/acme',
+      'Run `whitelist --add`', 'Zeta and the white house', 'éwhitelist',
+    ].forEach((t) => check(`term: not flagged: ${t}`, of(t, 'term', { kb }).length === 0, show(of(t, 'term', { kb }))));
+    check('term: no kb, no hits', of('the whitelist', 'term').length === 0);
+
+    // ------------------------------------------------------------ sensitive
+    const sens = (t) => of(t, 'sensitive');
+    const FAKE_KEY = 'sk_' + 'live_51HxYzAbCdEfGhIjKlMnOpq2Xa';
+    r = sens('Use ' + FAKE_KEY + ' for prod');  // a made-up key, split so code scanners do not flag it
+    check('sensitive: stripe key + mask', r.length === 1 && r[0].ruleId === 'PM_SECRET_KEY' && r[0].offset === 4
+      && eq(r[0].replacements, ['sk_live_••••q2Xa']) && eq(r[0].labels, ['Mask it']) && r[0].shortMessage === 'Sensitive' && r[0].autoFix === false, show(r));
+    r = sens('key sk-ant-api03-' + 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9f');
+    check('sensitive: anthropic key', r.length === 1 && r[0].replacements[0].startsWith('sk-ant-••••'), show(r));
+    check('sensitive: github token', sens('token ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8').length === 1);
+    r = sens('AWS AKIAIOSFODNN7EXAMPL3 here');
+    check('sensitive: AWS key mask', r.length === 1 && r[0].replacements[0] === 'AKIA••••MPL3', show(r));
+    check('sensitive: Google key', sens('AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q').length === 1);
+    check('sensitive: Slack token', sens('xoxb-123456789012-1234567890123-AbCdEfGhIjKl').length === 1);
+    check('sensitive: JWT', sens('Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U').length === 1);
+    r = sens('-----BEGIN RSA PRIVATE KEY-----\nMIIEow\n-----END RSA PRIVATE KEY-----');
+    check('sensitive: private key', r.length === 1 && r[0].ruleId === 'PM_PRIVATE_KEY' && r[0].offset === 0, show(r));
+    r = sens('Card: 4242 4242 4242 4242, exp 12/28');
+    check('sensitive: card + mask', r.length === 1 && r[0].ruleId === 'PM_CARD_NUMBER' && r[0].text === '4242 4242 4242 4242'
+      && eq(r[0].replacements, ['•••• •••• •••• 4242']), show(r));
+    check('sensitive: card with dashes', sens('4111-1111-1111-1111').length === 1);
+    check('sensitive: Amex without spaces', sens('amex 378282246310005 ok').length === 1);
+    r = sens('SSN 123-45-6789.');
+    check('sensitive: SSN + mask', r.length === 1 && r[0].ruleId === 'PM_SSN' && r[0].offset === 4 && eq(r[0].replacements, ['•••-••-6789']), show(r));
+    r = sens('wifi password: hunter22!');
+    check('sensitive: password value only', r.length === 1 && r[0].ruleId === 'PM_PASSWORD' && r[0].text === 'hunter22!' && r[0].offset === 15
+      && eq(r[0].replacements, ['••••••••']), show(r));
+    r = sens('The password is s3cr3t99.');
+    check('sensitive: "password is" strips the period', r.length === 1 && r[0].text === 's3cr3t99', show(r));
+    check('sensitive: pwd=', (sens('login pwd=Tr0ub4dor&3')[0] || {}).text === 'Tr0ub4dor&3');
+    [
+      '4242 4242 4242 4241', 'Call (415) 555-0123 or 415-555-0123', 'Order 1234567890123 shipped',
+      '000-12-3456', '666-12-3456', '900-12-3456', '123-00-4567', '123-45-0000', 'Use sk-learn for this',
+      'ghp_short', 'Your password is required.', 'password: ********', 'Password: <your password>',
+      'The password is incorrect', 'Reset your password: click the link', 'Date 2026-12-18',
+      'Tracking 9400 1000 0000 0000 0000 00',
+    ].forEach((t) => check(`sensitive: not flagged: ${t}`, sens(t).length === 0, show(sens(t))));
+
+    // ------------------------------------------------------------ dates
+    const dt = (t) => of(t, 'date');
+    r = dt('See you Friday, December 19 at noon.');
+    check('date: hit + message', r.length === 1 && r[0].ruleId === 'PM_DATE_WEEKDAY' && r[0].offset === 8 && r[0].text === 'Friday, December 19'
+      && r[0].message === 'December 19, 2026 is a Saturday.' && r[0].shortMessage === 'Date' && r[0].autoFix === false, show(r));
+    check('date: replacements keep format', r[0] && eq(r[0].replacements, ['Friday, December 18', 'Saturday, December 19']), show(r));
+    [
+      ['Fri Dec 19', ['Fri Dec 18', 'Sat Dec 19']],
+      ['Friday 12/19', ['Friday 12/18', 'Saturday 12/19']],
+      ['Friday the 19th of December', ['Friday the 18th of December', 'Saturday the 19th of December']],
+      ['Friday, Dec 19, 2026', ['Friday, Dec 18, 2026', 'Saturday, Dec 19, 2026']],
+      ['Fri 12/19/26', ['Fri 12/18/26', 'Sat 12/19/26']],
+      ['FRIDAY, DEC. 19TH', ['FRIDAY, DEC. 18TH', 'SATURDAY, DEC. 19TH']],
+      ['Tuesday, Jan 1, 2027', ['Tuesday, Dec 29, 2026', 'Friday, Jan 1, 2027']],
+      ['Monday, January 2nd', ['Monday, January 4th', 'Saturday, January 2nd']],
+      ['Thurs, Dec 19', ['Thurs, Dec 17', 'Sat, Dec 19']],
+      ['Friday 19 December', ['Friday 18 December', 'Saturday 19 December']],
+    ].forEach(([t, want]) => {
+      const x = dt(t);
+      check(`date: ${t}`, x.length === 1 && x[0].text === t && eq(x[0].replacements, want), show(x));
+    });
+    [
+      'Saturday, December 19', 'Friday, December 18', 'Friday 12/18', 'Friday, Feb 30', 'sat dec 19',
+      'Friday may 19', 'The offsite was on Friday, October 9.', 'On Friday, 3 people joined.',
+      'Friday 13/19', 'Mon Dec 21 works',
+    ].forEach((t) => check(`date: not flagged: ${t}`, dt(t).length === 0, show(dt(t))));
+    r = dt('It ran on Monday 12th of September. Then it stopped.');
+    check('date: sentence period is not part of the month', r.length === 1 && r[0].text === 'Monday 12th of September', show(r));
+    check('date: relative off by default', dt('see you tomorrow').length === 0);
+    r = of('see you tomorrow or next Monday', 'date', { enabled: { relative: true } });
+    check('date: relative on', r.length === 2 && r[0].ruleId === 'PM_DATE_RELATIVE' && eq(r[0].replacements, ['tomorrow (Sat, Dec 19)'])
+      && eq(r[1].replacements, ['next Monday (Mon, Dec 21)']), show(r));
+    check('date: relative skips an explained date', of('tomorrow (Sat, Dec 19)', 'date', { enabled: { relative: true } }).length === 0);
+
+    // ------------------------------------------------------------ placeholders
+    const ph = (t) => of(t, 'placeholder');
+    r = ph('Hi [first name], thanks!');
+    check('placeholder: [first name]', r.length === 1 && r[0].offset === 3 && r[0].text === '[first name]' && r[0].ruleId === 'PM_PLACEHOLDER'
+      && r[0].shortMessage === 'Placeholder' && eq(r[0].replacements, []) && r[0].message === 'This looks like a placeholder that was never filled in.', show(r));
+    [
+      ['Dear {{first_name}},', '{{first_name}}'], ['Hello {name}!', '{name}'], ['Here: <insert link>', '<insert link>'],
+      ['From <<Company>> team', '<<Company>>'], ['Budget: TODO', 'TODO'], ['Venue TBD.', 'TBD'], ['Call XXX today', 'XXX'],
+      ['Lorem ipsum dolor sit amet', 'Lorem ipsum'], ['Slides: insert link here', 'insert link here'],
+      ['Welcome to [Company Name]!', '[Company Name]'], ['See [link] for more', '[link]'], ['On [date] we meet', '[date]'],
+    ].forEach(([t, want]) => {
+      const x = ph(t);
+      check(`placeholder: ${want}`, x.length === 1 && x[0].text === want && t.slice(x[0].offset, x[0].offset + x[0].length) === want, show(x));
+    });
+    [
+      'Read [the docs](https://example.com) first.', 'As shown in [1] and [2].', '- [ ] buy milk\n- [x] call mom',
+      'my todo list is long', 'Todo: nothing', 'Use `{{name}}` in the template', 'const msg = "Hi {name}";',
+      'Wrap it in a <div> tag', 'the <name> field', '// TODO: fix this later', '[EXTERNAL] Re: invoice',
+      'Super Bowl XXX was great', 'I like it [laughs]', 'See /docs/{{version}}/eloquent for details',
+      'Covered in <<install_guide>> above', 'return weekday[day]', 'The venue is TBD.', '.. FIXME show the table',
+      '{{ if .IsAdmin }}ok{{end}}', 'msgstr "Hallo {firstName}"', '@param {number} count',
+    ].forEach((t) => check(`placeholder: not flagged: ${t}`, ph(t).length === 0, show(ph(t))));
+
+    // ------------------------------------------------------------ plain language
+    const long = 'We ' + 'really need to think about the many ways '.repeat(6) + 'today.';
+    check('plain: off by default', of(long, 'style').length === 0);
+    r = of(long, 'style', { enabled: { plain: true } });
+    check('plain: long sentence marks first 3 words', r.length === 1 && r[0].ruleId === 'PM_LONG_SENTENCE' && r[0].text === 'We really need'
+      && r[0].shortMessage === 'Clarity' && r[0].offset === 0, show(r));
+    r = of('Sure. I think maybe we could just try it.', 'style', { enabled: { plain: true } });
+    check('plain: hedges mark the first hedge', r.length === 1 && r[0].ruleId === 'PM_HEDGES' && r[0].text === 'I think' && r[0].offset === 6, show(r));
+    check('plain: two hedges are fine', of('I think we could just try it.', 'style', { enabled: { plain: true } }).length === 0);
+
+    // ------------------------------------------------------------ combined
+    r = run('Venue TBD', { kb });
+    check('overlap: term beats placeholder', r.length === 1 && r[0].type === 'term', show(r));
+    r = run('Hi [first name], I\'ll send the key ' + FAKE_KEY + ' by Friday, December 19.');
+    check('combined: sorted, no overlaps', r.length === 4 && r.every((x, i) => i === 0 || r[i - 1].offset + r[i - 1].length <= x.offset)
+      && r.map((x) => x.type).join(',') === 'placeholder,promise,sensitive,date', show(r));
+    check('enabled: switch a detector off', run("I'll send it Friday", { enabled: { promise: false } }).length === 0);
+    check('empty input', eq(run(''), []) && eq(PM.insightCheck(null), []));
+    check('every issue has source insight', r.every((x) => x.source === 'insight' && typeof x.autoFix === 'boolean'));
+    let big = '';
+    while (big.length < 20000) big += "Hi [name], I'll send the deck by Friday, Dec 19. Card 4242 4242 4242 4242. Github whitelist. The quick brown fox jumps. ";
+    const t0 = performance.now();
+    const bigRes = run(big, { kb, enabled: { relative: true, plain: true } });
+    const ms = performance.now() - t0;
+    check('20,000 chars in under 150 ms', ms < 150 && bigRes.length > 100, ms.toFixed(1) + ' ms, ' + bigRes.length + ' issues');
+    const t1 = performance.now();
+    run('a'.repeat(20000) + ' 1'.repeat(5000) + ' [' + 'x'.repeat(20000));
+    check('pathological input stays fast', performance.now() - t1 < 150, (performance.now() - t1).toFixed(1) + ' ms');
+
+    // ------------------------------------------------------------ snippets
+    const sn = [
+      { id: 's1', code: ';sig', text: 'Best,\nTed' }, { id: 's2', code: 'tyvm', text: 'Thank you very much' },
+      { id: 's3', code: 'x', text: 'too short' }, { id: 's4', code: 'dt', text: 'Today is {day}, {date} at {time}' },
+    ];
+    let s = PM.snippetAt('Hello ;sig', 10, sn);
+    check('snippetAt: hit at end', s && s.start === 6 && s.end === 10 && s.snippet.id === 's1', JSON.stringify(s));
+    check('snippetAt: case-insensitive', (PM.snippetAt(';SIG', 4, sn) || {}).start === 0);
+    check('snippetAt: followed by a space', (PM.snippetAt('ok tyvm now', 7, sn) || { snippet: {} }).snippet.id === 's2');
+    check('snippetAt: must start after whitespace', PM.snippetAt('Hello;sig', 9, sn) === null);
+    check('snippetAt: caret mid-word', PM.snippetAt('Hello ;sig', 8, sn) === null && PM.snippetAt('Hello ;sigx', 11, sn) === null);
+    check('snippetAt: 1-char codes ignored', PM.snippetAt('a x', 3, sn) === null);
+    check('snippetAt: no snippets', PM.snippetAt('tyvm', 4, []) === null);
+    check('expandSnippet: date, day, time', PM.expandSnippet(sn[3], new Date(2026, 11, 18, 10, 5)) === 'Today is Friday, December 18, 2026 at 10:05 AM',
+      PM.expandSnippet(sn[3], new Date(2026, 11, 18, 10, 5)));
+    check('expandSnippet: PM and midnight', PM.expandSnippet({ text: '{time}|{time}' }, new Date(2026, 0, 1, 15, 30)) === '3:30 PM|3:30 PM'
+      && PM.expandSnippet({ text: '{time}' }, new Date(2026, 0, 1, 0, 7)) === '12:07 AM');
+
+    const summary = pass === total ? `ALL PASSED ${pass}/${total}` : `${pass}/${total} passed`;
+    document.getElementById('summary').textContent = summary;
+    document.title = summary;
+  </script>
+</body>
+</html>

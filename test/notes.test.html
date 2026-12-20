@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Athena Writer notes tests</title>
+  <style>body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; } .pass { color: #2a9d5c; } .fail { color: #e5484d; font-weight: 600; } pre { margin: 0 0 6px; white-space: pre-wrap; }</style>
+</head>
+<body>
+  <h1>Notes organizing tests</h1>
+  <p id="summary">running…</p>
+  <div id="log"></div>
+  <script src="../src/shared/settings.js"></script>
+  <script src="../src/shared/notes.js"></script>
+  <script>
+    const PM = AthenaWriter;
+    const log = document.getElementById('log');
+    let pass = 0, total = 0;
+    function check(name, ok, detail) {
+      total++;
+      if (ok) pass++;
+      const p = document.createElement('pre');
+      p.className = ok ? 'pass' : 'fail';
+      p.textContent = (ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  — ' + detail : '');
+      log.append(p);
+    }
+
+    const now = new Date(2026, 11, 18, 15, 0).getTime();
+    const hr = 3600e3, day = 24 * hr;
+    const mk = (kind, text, at, url, title, extra) => ({ ...PM.makeNote({ kind, text, url, title }, at), ...(extra || {}) });
+
+    const a = mk('note', '  Dark mode  request \r\n\r\n\r\n details ', now - hr, 'https://www.example.com/a', 'Feedback');
+    check('makeNote trims and normalizes text', a.text === 'Dark mode  request\n\n details', JSON.stringify(a.text));
+    check('makeNote keeps site without www', a.site === 'example.com', a.site);
+    check('makeNote records the time', a.createdAt === now - hr);
+    check('makeNote rejects empty text', PM.makeNote({ kind: 'note', text: '   ' }) === null);
+    check('makeNote drops unsafe urls', mk('note', 'x', now, 'javascript:alert(1)').url === '');
+    check('unknown kind becomes note', PM.makeNote({ kind: 'weird', text: 'x' }).kind === 'note');
+
+    const notes = [
+      a,
+      mk('note', 'Second from same page', now - 2 * hr, 'https://www.example.com/a', 'Feedback'),
+      mk('note', 'Other page', now - 1.5 * hr, 'https://docs.test/b', 'Docs'),
+      mk('note', 'Yesterday note', now - day, 'https://docs.test/b', 'Docs'),
+      mk('note', 'Last week', now - 6 * day, ''),
+      mk('action', 'Open task', now - 3 * hr, 'https://x.test', 'X'),
+      mk('action', 'Newer task', now - hr / 2, ''),
+      mk('action', 'Finished', now - 5 * hr, '', '', { done: true, doneAt: now - 10 }),
+    ];
+    const g = PM.organizeNotes(notes, now);
+    check('open actions first, newest first', g.actions.map((n) => n.text).join('|') === 'Newer task|Open task',
+      g.actions.map((n) => n.text).join('|'));
+    check('done actions separated', g.done.length === 1 && g.done[0].text === 'Finished');
+    check('days in order with labels', g.days.map((d) => d.label).slice(0, 2).join('|') === 'Today|Yesterday',
+      g.days.map((d) => d.label).join('|'));
+    check('older days get a date label', !/Today|Yesterday/.test(g.days[2].label), g.days[2].label);
+    const today = g.days[0];
+    check('notes grouped by source page', today.sources.length === 2 && today.sources[0].items.length === 2,
+      today.sources.map((s) => s.site + ':' + s.items.length).join(', '));
+    check('most recent page first', today.sources[0].site === 'example.com');
+
+    check('search matches text, title and site',
+      PM.filterNotes(notes, 'docs').length === 2 && PM.filterNotes(notes, 'DARK').length === 1);
+
+    let list = [];
+    for (const n of notes) list = PM.insertNote(list, n);
+    check('insertNote puts newest at top', list[0] === notes[notes.length - 1]);
+    check('insertNote replaces by id', PM.insertNote(list, { ...a, text: 'changed' }).length === list.length);
+
+    const md = PM.notesToMarkdown(notes, now);
+    check('markdown has sections', /## Actions[\s\S]*## Today[\s\S]*## Yesterday[\s\S]*## Done/.test(md));
+    check('markdown has checkboxes and links', md.includes('- [ ] Newer task') && md.includes('- [x] Finished')
+      && md.includes('[Feedback](https://www.example.com/a)'));
+
+    document.getElementById('summary').textContent = `${pass}/${total} passed`;
+    document.title = `${pass}/${total} passed`;
+  </script>
+</body>
+</html>

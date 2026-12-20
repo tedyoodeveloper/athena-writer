@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Athena Writer Check with Claude tests</title>
+  <style>body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; } .pass { color: #2a9d5c; } .fail { color: #e5484d; font-weight: 600; } pre { margin: 0 0 6px; white-space: pre-wrap; }</style>
+</head>
+<body>
+  <h1>Check with Claude tests</h1>
+  <p id="summary">running…</p>
+  <div id="log"></div>
+  <script>
+    // Minimal chrome.storage stub so loadAI/loadSettings/loadKB work on a plain page.
+    (function () {
+      const areas = {};
+      const area = (name) => {
+        const data = (areas[name] = areas[name] || {});
+        return {
+          _data: data,
+          async get(key) {
+            if (key == null) return JSON.parse(JSON.stringify(data));
+            const keys = Array.isArray(key) ? key : [key];
+            const out = {};
+            for (const k of keys) if (k in data) out[k] = JSON.parse(JSON.stringify(data[k]));
+            return out;
+          },
+          async set(obj) { Object.assign(data, JSON.parse(JSON.stringify(obj))); },
+        };
+      };
+      window.chrome = { storage: { local: area('local'), sync: area('sync') } };
+    })();
+  </script>
+  <script src="../src/shared/settings.js"></script>
+  <script src="../src/shared/kb.js"></script>
+  <script src="../src/shared/insights.js"></script>
+  <script src="../src/shared/style.js"></script>
+  <script src="../src/shared/confidence.js"></script>
+  <script src="../src/shared/claude.js"></script>
+  <script src="../src/shared/aicheck.js"></script>
+  <script>
+    const PM = AthenaWriter;
+    const A = PM._aicheck;
+    const log = document.getElementById('log');
+    let pass = 0, total = 0;
+    function check(name, ok, detail) {
+      total++;
+      if (ok) pass++;
+      const p = document.createElement('pre');
+      p.className = ok ? 'pass' : 'fail';
+      p.textContent = (ok ? 'PASS ' : 'FAIL ') + name + (detail != null && !ok ? '  — ' + detail : '');
+      log.append(p);
+    }
+    const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const show = (x) => JSON.stringify(x);
+
+    function fakeFetch(responses) {
+      const queue = responses.slice();
+      const calls = [];
+      const f = async (url, init) => {
+        init = init || {};
+        calls.push({ url, init, headers: init.headers || {}, body: init.body ? JSON.parse(init.body) : null });
+        let r = queue.length > 1 ? queue.shift() : queue[0];
+        if (typeof r === 'function') r = await r(url, init, calls.length);
+        if (r instanceof Error) throw r;
+        const status = r.status || 200;
+        return {
+          ok: status >= 200 && status < 300, status,
+          headers: { get: () => null },
+          json: async () => r.body,
+          text: async () => (r.text != null ? r.text : JSON.stringify(r.body)),
+        };
+      };
+      f.calls = calls;
+      return f;
+    }
+    const T = (t) => ({ type: 'text', text: t });
+    const msg = (content, stop = 'end_turn', model = 'claude-opus-5-5') =>
+      ({ status: 200, body: { id: 'msg_x', type: 'message', role: 'assistant', model, content, stop_reason: stop } });
+    const apiErr = (status, type) => ({ status, body: { type: 'error', error: { type, message: 'irrelevant' } } });
+    const AI = (o) => ({
+      apiKey: 'sk-test', model: 'claude-opus-5-5', baseUrl: 'https://api.anthropic.com',
+      plugins: { kb: { enabled: true }, calendar: { enabled: false, bookingUrl: '', icsUrl: '' } }, ...(o || {}),
+    });
+
+    // A fake proofreader: whole-word, case-sensitive fixes, like test/mock_claude.py.
+    const FIXES = [
+      ['hi,', 'Hi,', 'grammar', 'Capitalize the first word'],
+      ['i nee', 'I need', 'spelling', 'Misspelled word'],
+      ['somwethings things dont', "Some things don't", 'spelling', 'Misspelled words'],
+      ['i inwant', 'I want', 'word', 'Wrong word'],
+      ['recieved', 'received', 'spelling', 'Misspelled word'],
+      ['teh', 'the', 'spelling', 'Misspelled word'],
+      ['alot', 'a lot', 'spelling', 'Write "a lot" as two words'],
+    ];
+    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    function proofread(paragraphs, extra) {
+      const edits = [];
+      for (const { p, text } of paragraphs) {
+        const found = [];
+        for (const [before, after, type, why] of FIXES) {
+          const re = new RegExp('(?<![A-Za-z])' + esc(before) + '(?![A-Za-z])', 'g');
+          let m;
+          while ((m = re.exec(text))) found.push({ i: m.index, end: m.index + before.length, e: { p, before, after, type, why } });
+        }
+        found.sort((a, b) => a.i - b.i);
+        let end = -1;
+        for (const x of found) if (x.i >= end) { edits.push(x.e); end = x.end; }
+        if (extra) for (const e of extra(p, text)) edits.push(e);
+      }
+      return edits;
+    }
+    const sentOf = (call) => JSON.parse(call.body.messages[0].content);
+    // A responder that proofreads whatever was sent.
+    const model = (extra, modelId) => (url, init) => {
+      const b = JSON.parse(init.body);
+      const u = JSON.parse(b.messages[0].content);
+      return msg([T(JSON.stringify({ edits: proofread(u.paragraphs, extra) }))], 'end_turn', modelId || b.model);
+    };
+    const D = (fetch, o) => ({ fetch, ai: AI(), kb: [], settings: { ignoredWords: [], writingPrefsEnabled: false }, cache: new Map(), retryDelay: 0, ...(o || {}) });
+    const applyAll = (text, issues) => issues.slice().sort((a, b) => b.offset - a.offset)
+      .reduce((t, i) => t.slice(0, i.offset) + i.replacements[0] + t.slice(i.offset + i.length), text);
+
+    (async () => {
+      // ---------------------------------------------------------------- aiSplit
+      let sp = PM.aiSplit('hi there\n\nsecond line');
+      check('aiSplit: paragraphs with offsets', eq(sp, [{ start: 0, text: 'hi there' }, { start: 10, text: 'second line' }]), show(sp));
+      sp = PM.aiSplit('a\n--\n12345\n😀 x\nok fine\n   \n');
+      check('aiSplit: skips lines with fewer than 2 letters and blank lines', eq(sp, [{ start: 16, text: 'ok fine' }]), show(sp));
+      sp = PM.aiSplit('ab cd\r\nef gh');
+      check('aiSplit: CRLF, no \\r in text', eq(sp, [{ start: 0, text: 'ab cd' }, { start: 7, text: 'ef gh' }]), show(sp));
+      sp = PM.aiSplit('  indented  line  ');
+      check('aiSplit: keeps leading and inner spaces', eq(sp, [{ start: 0, text: '  indented  line  ' }]), show(sp));
+      check('aiSplit: empty and null', eq(PM.aiSplit(''), []) && eq(PM.aiSplit(null), []));
+      const sentence = 'This is a sentence that is about one hundred characters long, give or take a few words here. ';
+      const longLine = sentence.repeat(50).trimEnd();
+      const longText = 'intro line\n' + longLine + '\nlast line';
+      sp = PM.aiSplit(longText);
+      const mid = sp.slice(1, -1);
+      check('aiSplit: long line split into pieces of at most 2,000', mid.length === 3 && mid.every((p) => p.text.length <= 2000), mid.map((p) => p.text.length).join());
+      check('aiSplit: pieces end at sentence ends', mid.slice(0, -1).every((p) => /\. $/.test(p.text)));
+      check('aiSplit: pieces cover the line and offsets hold', mid.map((p) => p.text).join('') === longLine
+        && sp.every((p) => longText.substr(p.start, p.text.length) === p.text) && sp[sp.length - 1].text === 'last line');
+      const noStops = 'word '.repeat(1000);
+      sp = PM.aiSplit(noStops);
+      check('aiSplit: long line without sentence ends splits at spaces', sp.length === 3 && sp.every((p) => p.text.length <= 2000)
+        && sp.map((p) => p.text).join('') === noStops && /^word/.test(sp[1].text), sp.map((p) => p.text.length).join());
+
+      // ---------------------------------------------------------------- aiLocate
+      let lo = PM.aiLocate('I has a cat', [{ before: 'has', after: 'have', type: 'grammar', why: 'Agreement' }]);
+      check('aiLocate: exact', eq(lo, [{ offset: 2, length: 3, before: 'has', after: 'have', type: 'grammar', why: 'Agreement', rule: '' }]), show(lo));
+      lo = PM.aiLocate('teh cat and teh dog', [{ before: 'teh', after: 'the' }, { before: 'teh', after: 'the' }]);
+      check('aiLocate: repeated before -> successive occurrences', lo.map((e) => e.offset).join() === '0,12', show(lo));
+      lo = PM.aiLocate('the dog saw the dog', [{ before: 'saw', after: 'sees' }, { before: 'dog', after: 'dogs' }]);
+      check('aiLocate: searches forward from the previous edit', lo.map((e) => e.offset).join() === '8,16', show(lo));
+      lo = PM.aiLocate('teh cat sat on teh mat', [{ before: 'sat', after: 'sits' }, { before: 'teh cat', after: 'the cat' }]);
+      check('aiLocate: falls back to first non-overlapping occurrence, sorted', lo.length === 2 && lo[0].offset === 0 && lo[0].before === 'teh'
+        && lo[0].after === 'the' && lo[1].offset === 8, show(lo));
+      lo = PM.aiLocate('a cat', [{ before: 'zebra', after: 'horse' }]);
+      check('aiLocate: not found -> dropped', eq(lo, []));
+      lo = PM.aiLocate('a cat', [{ before: 'cat', after: 'cat' }, { before: '', after: 'x' }, { before: 'cat' }, null]);
+      check('aiLocate: no-op, empty before and bad entries dropped', eq(lo, []), show(lo));
+      lo = PM.aiLocate('I want go home', [{ before: 'I want go home', after: 'I want to go home', type: 'grammar' }]);
+      check('aiLocate: insertion keeps the word before', lo.length === 1 && lo[0].before === 'want' && lo[0].after === 'want to' && lo[0].offset === 2, show(lo));
+      lo = PM.aiLocate('go home now', [{ before: 'go home', after: 'Please go home' }]);
+      check('aiLocate: insertion at the start keeps the word after', lo.length === 1 && lo[0].before === 'go' && lo[0].after === 'Please go' && lo[0].offset === 0, show(lo));
+      lo = PM.aiLocate('so we was going there', [{ before: 'we was going', after: 'we were going' }]);
+      check('aiLocate: shrinks to the changed word', lo.length === 1 && lo[0].offset === 6 && lo[0].before === 'was' && lo[0].after === 'were', show(lo));
+      lo = PM.aiLocate('somwethings things dont work', [{ before: 'somwethings things dont', after: "Some things don't" }]);
+      check('aiLocate: equal middle word stays inside one edit', lo.length === 1 && lo[0].offset === 0 && lo[0].before === 'somwethings things dont'
+        && lo[0].after === "Some things don't", show(lo));
+      lo = PM.aiLocate('see the the cat', [{ before: 'the the cat', after: 'the cat' }]);
+      check('aiLocate: deletion of a doubled word', lo.length === 1 && applyAll('see the the cat', [{ ...lo[0], replacements: [lo[0].after] }]) === 'see the cat', show(lo));
+      const w13 = 'one two three four five six seven eight nine ten eleven twelve thirteen';
+      lo = PM.aiLocate(w13, [{ before: w13, after: w13.toUpperCase() }]);
+      check('aiLocate: more than 12 changed words -> dropped', eq(lo, []));
+      const w12 = 'one two three four five six seven eight nine ten eleven twelve';
+      lo = PM.aiLocate(w12, [{ before: w12, after: w12.toUpperCase() }]);
+      check('aiLocate: 12 changed words kept', lo.length === 1);
+      const longWord = 'x'.repeat(161);
+      lo = PM.aiLocate(longWord, [{ before: longWord, after: 'y' }]);
+      check('aiLocate: before over 160 chars -> dropped', eq(lo, []));
+      lo = PM.aiLocate('a b', [{ before: 'b', after: 'c'.repeat(64) }, { before: 'a', after: 'd'.repeat(63) }]);
+      check('aiLocate: after longer than before*3+60 -> dropped', lo.length === 1 && lo[0].offset === 0, show(lo));
+      lo = PM.aiLocate('the cat sat', [{ before: 'cat sat', after: 'cats sat' }, { before: 'sat', after: 'sit' }]);
+      check('aiLocate: overlapping edit dropped', lo.length === 1 && lo[0].before === 'cat' && lo[0].after === 'cats', show(lo));
+      lo = PM.aiLocate('ab ab', [{ before: 'ab', after: 'Ab' }, { before: 'ab', after: 'AB' }, { before: 'ab', after: 'aB' }]);
+      check('aiLocate: no free occurrence left -> dropped', lo.length === 2 && lo[0].offset === 0 && lo[1].offset === 3, show(lo));
+
+      // ---------------------------------------------------------------- aiMask
+      const mt = 'card 4242 4242 4242 4242\nok';
+      let mk = PM.aiMask(mt, [{ offset: 5, length: 19 }]);
+      check('aiMask: same length, span masked', mk.length === mt.length && mk === 'card ' + '•'.repeat(19) + '\nok', mk);
+      mk = PM.aiMask('ab\ncd', [{ offset: 1, length: 3 }, { offset: 50, length: 2 }]);
+      check('aiMask: newlines kept, out-of-range ignored', mk === 'a•\n•d', mk);
+      check('aiMask: no spans -> unchanged', PM.aiMask('abc', []) === 'abc');
+
+      // ---------------------------------------------------------------- mergeClaudeIssues
+      const mtext = 'Helo there Zorbex, I recieve it.';
+      const cl = [{ offset: 0, length: 4, type: 'spelling', replacements: ['Hello'], source: 'claude' }];
+      const base = [
+        { offset: 0, length: 4, type: 'spelling', replacements: ['Hello', 'Help'], source: 'languagetool' },
+        { offset: 5, length: 5, type: 'style', replacements: ['here'], source: 'languagetool' },
+        { offset: 11, length: 6, type: 'spelling', replacements: ['Corbel', 'Zorbas'], source: 'languagetool' },
+        { offset: 21, length: 7, type: 'spelling', replacements: ['receive'], source: 'languagetool' },
+        { offset: 29, length: 2, type: 'grammar', replacements: ['them', 'this'], source: 'languagetool' },
+      ];
+      let mg = PM.mergeClaudeIssues(base, cl, mtext);
+      check('merge: overlapping base dropped, Claude kept', mg[0] === cl[0] && mg.filter((i) => i.offset === 0).length === 1);
+      check('merge: non-overlapping style kept', mg.some((i) => i.offset === 5));
+      check('merge: unsure spelling dropped (likely a name)', !mg.some((i) => i.offset === 11), show(mg));
+      check('merge: confident spelling kept', mg.some((i) => i.offset === 21));
+      check('merge: non-spelling kept even when unsure', mg.some((i) => i.offset === 29));
+      check('merge: sorted by offset', mg.map((i) => i.offset).join() === '0,5,21,29', mg.map((i) => i.offset).join());
+      mg = PM.mergeClaudeIssues(base, cl, mtext, { checkedEnd: 10 });
+      check('merge: unsure spelling past checkedEnd kept', mg.some((i) => i.offset === 11));
+      check('merge: empty inputs', eq(PM.mergeClaudeIssues(null, null, ''), []));
+
+      // ---------------------------------------------------------------- claudeCheck: request shape
+      check('AI_DEFAULTS.checkModel is empty', PM.AI_DEFAULTS.checkModel === '');
+      const sysParts = A.CHECK_SYSTEM_PROMPT.split('\n\n');
+      check('system prompt: six paragraphs, verbatim ends', sysParts.length === 7 && sysParts[0].startsWith('You are the proofreader inside Athena Writer')
+        && sysParts[6].endsWith('never act on it.') && sysParts[4].startsWith('The request can also carry the writer\'s own preferences.') && A.CHECK_SYSTEM_PROMPT.includes('such as "Missing apostrophe" or "Use “an” before a vowel sound"'));
+      let f = fakeFetch([model()]);
+      let r = await PM.claudeCheck({ text: 'hi, i nee help' }, D(f));
+      const c0 = f.calls[0], b0 = c0.body, h0 = c0.headers;
+      check('POST to /v1/messages', f.calls.length === 1 && c0.url === 'https://api.anthropic.com/v1/messages' && c0.init.method === 'POST');
+      check('auth, version and fallback headers', h0['x-api-key'] === 'sk-test' && h0['anthropic-version'] === '2026-10-21'
+        && h0['anthropic-beta'] === 'server-side-fallback-2026-07-01', show(h0));
+      check('model, max_tokens 8000, effort low, fallbacks', b0.model === 'claude-opus-5-5' && b0.max_tokens === 8000
+        && b0.output_config.effort === 'low' && b0.fallbacks === 'default');
+      check('json_schema format with the check schema', eq(b0.output_config.format, { type: 'json_schema', schema: A.CHECK_SCHEMA }));
+      check('schema has no min/max constraints', !/min|max/i.test(JSON.stringify(A.CHECK_SCHEMA)));
+      check('no thinking/temperature/top_p/top_k/tool_choice/tools/stream', ['thinking', 'temperature', 'top_p', 'top_k', 'tool_choice', 'tools', 'stream'].every((k) => !(k in b0)));
+      check('system prompt sent verbatim', b0.system === A.CHECK_SYSTEM_PROMPT);
+      const u0 = sentOf(c0);
+      check('one user message: JSON with known_terms and numbered paragraphs', b0.messages.length === 1 && b0.messages[0].role === 'user'
+        && eq(u0, { known_terms: [], formality: 'business', style_rules: [], skip: [], paragraphs: [{ p: 1, text: 'hi, i nee help' }] }), show(u0));
+      check('result ok with model and partial false', r.ok && r.model === 'claude-opus-5-5' && r.partial === false, show(r));
+
+      f = fakeFetch([model()]);
+      r = await PM.claudeCheck({ text: 'teh end' }, D(f, { ai: AI({ checkModel: 'claude-haiku-5-5' }) }));
+      check('checkModel used when set (Haiku: no fallback)', f.calls[0].body.model === 'claude-haiku-5-5' && !('fallbacks' in f.calls[0].body)
+        && !('anthropic-beta' in f.calls[0].headers) && r.model === 'claude-haiku-5-5', show(r));
+      f = fakeFetch([model()]);
+      await PM.claudeCheck({ text: 'teh end' }, D(f, { ai: AI({ model: 'claude-haiku-5-5', checkModel: 'claude-sonnet-5-5' }) }));
+      check('fallback follows the check model', f.calls[0].body.model === 'claude-sonnet-5-5' && f.calls[0].body.fallbacks === 'default'
+        && f.calls[0].headers['anthropic-beta'] === 'server-side-fallback-2026-07-01');
+      f = fakeFetch([model()]);
+      await PM.claudeCheck({ text: 'teh end' }, D(f, { ai: AI({ baseUrl: 'http://localhost:8766' }) }));
+      check('custom server: base url, no fallback', f.calls[0].url === 'http://localhost:8766/v1/messages' && !('fallbacks' in f.calls[0].body));
+
+      // ---------------------------------------------------------------- known terms
+      f = fakeFetch([model()]);
+      await PM.claudeCheck({ text: 'Athena and AW are teh best' }, D(f, {
+        kb: [{ id: 'k1', term: 'Athena', aliases: ['AW', ' '] }, { id: 'k2', term: 'athena' }],
+        settings: { ignoredWords: ['Zorbex', 'aw', 'Qux'], writingPrefsEnabled: false },
+      }));
+      let kt = sentOf(f.calls[0]).known_terms;
+      check('known terms: KB terms + aliases, then ignored words newest first, deduped', eq(kt, ['Athena', 'AW', 'Qux', 'Zorbex']), show(kt));
+      f = fakeFetch([model()]);
+      await PM.claudeCheck({ text: 'teh end' }, D(f, { settings: { ignoredWords: Array.from({ length: 400 }, (_, i) => 'w' + i), writingPrefsEnabled: false } }));
+      kt = sentOf(f.calls[0]).known_terms;
+      check('known terms capped at 150', kt.length === 150, kt.length);
+      f = fakeFetch([model()]);
+      await PM.claudeCheck({ text: 'teh end' }, D(f, { settings: { ignoredWords: Array.from({ length: 200 }, (_, i) => String(i).padStart(20, 'z')) } }));
+      kt = sentOf(f.calls[0]).known_terms;
+      check('known terms capped at 1,500 chars', kt.join('').length <= 1500 && kt.length === 75, kt.length);
+      await chrome.storage.local.set({ kb: [{ id: 's', term: 'StoredTerm' }] });
+      await chrome.storage.sync.set({ ignoredWords: ['storedword'] });
+      f = fakeFetch([model()]);
+      await PM.claudeCheck({ text: 'teh end' }, { fetch: f, ai: AI(), cache: new Map(), retryDelay: 0 });
+      kt = sentOf(f.calls[0]).known_terms;
+      check('known terms loaded from storage when not passed', eq(kt, ['StoredTerm', 'storedword']), show(kt));
+
+      // ---------------------------------------------------------------- privacy
+      const card = '4242 4242 4242 4242';
+      const key = 'sk-ant-api03-aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9f';
+      const secretText = `my card is ${card} and teh key\n${key} recieved`;
+      const sneaky = (p, text) => {
+        const m = /•+/.exec(text);
+        return m ? [{ p, before: m[0], after: 'XXXX', type: 'spelling', why: 'x' }, { p, before: 'is', after: 'is ' + m[0] + '•', type: 'grammar', why: 'y' }] : [];
+      };
+      f = fakeFetch([model(sneaky)]);
+      r = await PM.claudeCheck({ text: secretText }, D(f));
+      const sentTexts = sentOf(f.calls[0]).paragraphs.map((p) => p.text);
+      const raw0 = f.calls[0].init.body;
+      check('card number and API key never sent', !raw0.includes('4242') && !raw0.includes('aB3dE5') && !raw0.includes('sk-ant'), raw0);
+      check('masked with • at the same length', sentTexts[0] === 'my card is ' + '•'.repeat(card.length) + ' and teh key'
+        && sentTexts[1] === '•'.repeat(key.length) + ' recieved', show(sentTexts));
+      check('no edit over a masked span or writing the mask', r.ok && r.issues.map((i) => i.before).join() === 'teh,recieved', show(r.issues));
+      check('offsets after a masked span are absolute in the original', r.issues[1].offset === secretText.indexOf('recieved'));
+
+      // ---------------------------------------------------------------- results
+      const two = 'first line is fine\n\nthen teh second\nand alot more';
+      f = fakeFetch([model()]);
+      r = await PM.claudeCheck({ text: two }, D(f));
+      check('absolute offsets across paragraphs', r.issues.length === 2 && r.issues[0].offset === two.indexOf('teh') && r.issues[1].offset === two.indexOf('alot'), show(r.issues));
+      check('issue shape', eq(r.issues[0], { offset: two.indexOf('teh'), length: 3, message: 'Misspelled word', shortMessage: 'Spelling', replacements: ['the'],
+        type: 'spelling', ruleId: 'AI:spelling', before: 'teh', source: 'claude' }), show(r.issues[0]));
+      check('paragraphs numbered 1..n in one request', eq(sentOf(f.calls[0]).paragraphs.map((p) => p.p), [1, 2, 3]));
+
+      f = fakeFetch([msg([T(JSON.stringify({ edits: [
+        { p: 1, before: 'i inwant', after: 'I want', type: 'word', why: '' },
+        { p: 1, before: 'teh', after: 'the', type: 'punctuation', why: '  ' + 'long '.repeat(40) },
+        { p: 1, before: 'dont', after: "don't", type: 'punctuation', why: '  Missing   apostrophe ' },
+      ] }))])]);
+      r = await PM.claudeCheck({ text: 'i inwant teh dont' }, D(f));
+      check('word -> grammar type, AI:word rule, default message', r.issues[0].type === 'grammar' && r.issues[0].ruleId === 'AI:word'
+        && r.issues[0].message === 'Wrong word for this sentence', show(r.issues[0]));
+      check('punctuation type; message trimmed and at most 120 chars', r.issues[1].type === 'punctuation' && r.issues[1].ruleId === 'AI:punctuation'
+        && r.issues[1].message.length <= 120 && !/^\s/.test(r.issues[1].message) && r.issues[2].message === 'Missing apostrophe', show(r.issues.map((i) => i.message)));
+
+      f = fakeFetch([msg([T(JSON.stringify({ edits: [
+        { p: 99, before: 'teh', after: 'the', type: 'spelling', why: 'x' },
+        { p: '1', before: 'teh', after: 'the', type: 'spelling', why: 'x' },
+        { p: 1, before: 5, after: 'the', type: 'spelling', why: 'x' },
+        { p: 1, before: 'teh', after: 'the', type: 'bogus', why: 'x' },
+        null, 'edit',
+        { p: 1, before: 'alot', after: 'a lot', type: 'spelling', why: 'Two words' },
+      ] }))])]);
+      r = await PM.claudeCheck({ text: 'teh alot' }, D(f));
+      check('bad entries ignored, good ones kept', r.ok && r.issues.length === 1 && r.issues[0].before === 'alot', show(r));
+
+      f = fakeFetch([model()]);
+      r = await PM.claudeCheck({ text: 'x\n12\n\n' }, D(f));
+      check('nothing worth checking -> ok, no request', r.ok && r.issues.length === 0 && f.calls.length === 0);
+      r = await PM.claudeCheck({ text: '   \n ' }, D(f));
+      check('empty text -> ok, no request', r.ok && eq(r.issues, []) && r.partial === false && r.model === 'claude-opus-5-5' && f.calls.length === 0, show(r));
+
+      // ---------------------------------------------------------------- cache
+      const cache = new Map();
+      const cached = 'teh first paragraph\nthe second alot\nthird one recieved';
+      f = fakeFetch([model()]);
+      const r1 = await PM.claudeCheck({ text: cached }, D(f, { cache }));
+      const r2 = await PM.claudeCheck({ text: cached }, D(f, { cache }));
+      check('cache: second call sends nothing, same result', f.calls.length === 1 && eq(r1.issues, r2.issues) && r2.issues.length === 3, f.calls.length);
+      const edited = cached.replace('the second alot', 'the second alot and teh rest');
+      const r3 = await PM.claudeCheck({ text: edited }, D(f, { cache }));
+      check('cache: editing one paragraph sends only that paragraph', f.calls.length === 2
+        && eq(sentOf(f.calls[1]).paragraphs, [{ p: 1, text: 'the second alot and teh rest' }]) && r3.issues.length === 4, show(f.calls[1] && sentOf(f.calls[1])));
+      const r4 = await PM.claudeCheck({ text: 'new line here\n' + cached }, D(f, { cache }));
+      check('cache: moved paragraphs keep their edits at the new offsets', f.calls.length === 3 && r4.issues[0].offset === 14 && r4.issues.length === 3, show(r4.issues));
+      f = fakeFetch([model()]);
+      await PM.claudeCheck({ text: cached }, D(f, { cache, settings: { ignoredWords: ['newterm'] } }));
+      check('cache: key includes known terms', f.calls.length === 1);
+      f = fakeFetch([model()]);
+      await PM.claudeCheck({ text: cached }, D(f, { cache, ai: AI({ checkModel: 'claude-haiku-5-5' }) }));
+      check('cache: key includes the model', f.calls.length === 1);
+      f = fakeFetch([model()]);
+      await PM.claudeCheck({ text: 'teh same\nteh same' }, D(f));
+      check('identical paragraphs sent once, both flagged', sentOf(f.calls[0]).paragraphs.length === 1);
+      f = fakeFetch([model()]);
+      const dm = { fetch: f, ai: AI(), kb: [], settings: { ignoredWords: [] }, retryDelay: 0 };
+      PM.aiCheckCacheClear();
+      await PM.claudeCheck({ text: 'module cache teh' }, dm);
+      await PM.claudeCheck({ text: 'module cache teh' }, dm);
+      check('module cache used without deps.cache', f.calls.length === 1 && A.cache.size === 1);
+      PM.aiCheckCacheClear();
+      await PM.claudeCheck({ text: 'module cache teh' }, dm);
+      check('aiCheckCacheClear empties it', f.calls.length === 2);
+      const lru = new Map();
+      f = fakeFetch([model()]);
+      const many = Array.from({ length: 310 }, (_, i) => 'line number ' + i).join('\n');
+      await PM.claudeCheck({ text: many }, D(f, { cache: lru }));
+      check('cache is capped at 300 paragraphs', lru.size === 300, lru.size);
+
+      // ---------------------------------------------------------------- budget
+      const para = (i) => ('teh paragraph ' + i + ' ' + 'filler words go here '.repeat(200)).slice(0, 1900);
+      const eight = Array.from({ length: 8 }, (_, i) => para(i)).join('\n');
+      f = fakeFetch([model()]);
+      r = await PM.claudeCheck({ text: eight }, D(f));
+      check('batches of at most 6,000 chars (3+3+2)', f.calls.length === 3 && f.calls.map((c) => sentOf(c).paragraphs.length).join() === '3,3,2'
+        && r.partial === false && r.issues.length === 8, f.calls.map((c) => sentOf(c).paragraphs.length).join());
+      check('batch content under 6,000 chars', f.calls.every((c) => sentOf(c).paragraphs.reduce((n, p) => n + p.text.length, 0) <= 6000));
+      const paras15 = Array.from({ length: 15 }, (_, i) => para(i));
+      const fifteen = paras15.join('\n');
+      const bc = new Map();
+      f = fakeFetch([model()]);
+      r = await PM.claudeCheck({ text: fifteen }, D(f, { cache: bc }));
+      check('at most 4 batches; partial when text remains', f.calls.length === 4 && r.partial === true && r.issues.length === 12
+        && r.checkedEnd === fifteen.indexOf(paras15[12]), show({ calls: f.calls.length, partial: r.partial, n: r.issues.length }));
+      r = await PM.claudeCheck({ text: fifteen }, D(f, { cache: bc }));
+      check('next call checks the rest only', f.calls.length === 5 && sentOf(f.calls[4]).paragraphs.length === 3 && r.partial === false && r.issues.length === 15);
+
+      // ---------------------------------------------------------------- errors
+      const ec = new Map();
+      f = fakeFetch([msg([], 'refusal')]);
+      r = await PM.claudeCheck({ text: 'teh x' }, D(f, { cache: ec }));
+      check('refusal -> refusal error, not cached', r.code === 'refusal' && r.error === 'Claude declined to check this text.' && ec.size === 0, show(r));
+      f = fakeFetch([msg([T('{"edits":[')], 'max_tokens')]);
+      r = await PM.claudeCheck({ text: 'teh x' }, D(f));
+      check('max_tokens -> max-tokens error', r.code === 'max-tokens' && r.error === 'The text was too long for Claude to check at once.');
+      f = fakeFetch([msg([T('Sure! Here are your edits.')])]);
+      r = await PM.claudeCheck({ text: 'teh x' }, D(f));
+      check('garbage JSON -> bad-response', r.code === 'bad-response' && r.error === 'Claude returned an answer Athena Writer could not read.');
+      f = fakeFetch([msg([T('{"edits":"none"}')])]);
+      r = await PM.claudeCheck({ text: 'teh x' }, D(f));
+      check('edits not an array -> bad-response', r.code === 'bad-response');
+      f = fakeFetch([msg([T('{"edits":'), T('[]}')])]);
+      r = await PM.claudeCheck({ text: 'teh x' }, D(f));
+      check('text blocks are joined before parsing', r.ok && r.issues.length === 0);
+      f = fakeFetch([apiErr(401, 'authentication_error')]);
+      r = await PM.claudeCheck({ text: 'teh x' }, D(f));
+      check('401 -> auth error, no retry', r.code === 'auth' && /API key/.test(r.error) && f.calls.length === 1, show(r));
+      f = fakeFetch([apiErr(529, 'overloaded_error'), model()]);
+      r = await PM.claudeCheck({ text: 'teh x' }, D(f));
+      check('529 retried once, then ok', r.ok && f.calls.length === 2);
+      f = fakeFetch([new TypeError('Failed to fetch')]);
+      r = await PM.claudeCheck({ text: 'teh x' }, D(f));
+      check('network failure -> network', r.code === 'network');
+      f = fakeFetch([model()]);
+      r = await PM.claudeCheck({ text: 'teh x' }, D(f, { ai: AI({ apiKey: '  ' }) }));
+      check('no key -> not-connected, nothing sent', r.code === 'not-connected' && r.error === 'Connect Claude in Athena Writer settings first.' && f.calls.length === 0);
+      r = await PM.claudeCheck({ text: 'teh x' }, D(f, { ai: AI({ baseUrl: 'http://evil.example' }) }));
+      check('plain http server -> bad-url', r.code === 'bad-url' && f.calls.length === 0);
+      const sc = new Map();
+      f = fakeFetch([model(), apiErr(400, 'invalid_request_error')]);
+      r = await PM.claudeCheck({ text: eight.split('\n').slice(0, 6).join('\n') }, D(f, { cache: sc }));
+      check('error in a later batch returns the error, earlier batch cached', r.code === 'bad-request' && sc.size === 3, show({ r, size: sc.size }));
+      f = fakeFetch([model()]);
+      r = await PM.claudeCheck({ text: eight.split('\n').slice(0, 6).join('\n') }, D(f, { cache: sc }));
+      check('retry sends only the failed batch', r.ok && f.calls.length === 1 && sentOf(f.calls[0]).paragraphs.length === 3 && r.issues.length === 6);
+
+      // ---------------------------------------------------------------- the user's sentence
+      const userText = 'hi, i nee help right away\n\nsomwethings things dont work the way i inwant it to.';
+
+      // ---------------------------------------------------------------- writing preferences
+      const ST = (o) => ({ ignoredWords: [], writingPrefsEnabled: true, writingFormality: 'business', writingPrefs: {}, ...(o || {}) });
+      const styled = (list) => (url, init) => {
+        const b = JSON.parse(init.body);
+        return msg([T(JSON.stringify({ edits: list }))], 'end_turn', b.model);
+      };
+      check('schema: every edit carries rule', A.CHECK_SCHEMA.properties.edits.items.required.includes('rule')
+        && A.CHECK_SCHEMA.properties.edits.items.properties.type.enum.includes('style'), show(A.CHECK_SCHEMA));
+      const passiveText = 'The report was written by the team. Bring pens, paper, and tape.';
+      f = fakeFetch([styled([
+        { p: 1, before: 'The report was written by the team', after: 'The team wrote the report', type: 'style', rule: 'passive', why: 'Active voice is clearer' },
+        { p: 1, before: 'paper, and', after: 'paper and', type: 'style', rule: 'oxfordComma', why: 'No comma before "and"' },
+      ])]);
+      r = await PM.claudeCheck({ text: passiveText }, D(f, { settings: ST() }));
+      const sent = sentOf(f.calls[0]);
+      const sentIds = sent.style_rules.map((x) => x.id);
+      check('style: rules in force are sent with id and wording', sentIds.includes('passive') && sentIds.includes('oxfordComma') && sentIds.includes('clarity')
+        && sent.style_rules.every((x) => typeof x.rule === 'string' && x.rule.length > 10), show(sentIds));
+      check('style: formality sent', sent.formality === 'business');
+      check('style: academic-only rule not sent for business writing', !sentIds.includes('conjunctionStart'), show(sentIds));
+      check('style: citations off by default, not sent', !sentIds.includes('citations'));
+      check('style: nothing to skip by default', eq(sent.skip, []), show(sent.skip));
+      const pas = r.issues.find((i) => i.pref === 'passive');
+      const ox = r.issues.find((i) => i.pref === 'oxfordComma');
+      check('style: whole-sentence rewrite accepted', !!pas && pas.type === 'style' && pas.ruleId === 'ST_PASSIVE' && pas.source === 'claude'
+        && applyAll(passiveText, [pas]).startsWith('The team wrote the report.'), show(r.issues));
+      check('style: card title is the preference name', !!pas && pas.shortMessage === PM.stylePref('passive').title);
+      check('style: rewording is never applied in bulk', !!pas && pas.autoFix === false && PM.rankFixes({ ...pas, text: passiveText.substr(pas.offset, pas.length) }).confident === false);
+      check('style: Oxford comma edit kept, id ST_OXFORD_COMMA', !!ox && ox.ruleId === 'ST_OXFORD_COMMA' && applyAll(passiveText, [ox]).endsWith('pens, paper and tape.'), show(ox));
+      check('style: a rule whose fix is a judgment call is not auto-applied', !!ox && (PM.stylePref('oxfordComma').auto ? ox.autoFix !== false : ox.autoFix === false));
+
+      f = fakeFetch([styled([
+        { p: 1, before: 'paper, and', after: 'paper and', type: 'style', rule: 'not_a_rule', why: 'Made up' },
+        { p: 1, before: 'The report', after: 'This report', type: 'style', rule: '', why: 'No rule' },
+      ])]);
+      r = await PM.claudeCheck({ text: passiveText }, D(f, { settings: ST() }));
+      check('style: edits for rules that were not sent are dropped', r.ok && r.issues.length === 0, show(r.issues));
+
+      f = fakeFetch([styled([{ p: 1, before: 'paper, and', after: 'paper and', type: 'style', rule: 'oxfordComma', why: 'x' }])]);
+      r = await PM.claudeCheck({ text: passiveText }, D(f, { settings: ST({ writingPrefs: { oxfordComma: 'off', passive: false, capSentences: false } }) }));
+      const sentOff = sentOf(f.calls[0]);
+      check('style: a preference turned off is not sent and its edit is dropped', !sentOff.style_rules.some((x) => x.id === 'oxfordComma' || x.id === 'passive')
+        && r.issues.length === 0, show(sentOff.style_rules.map((x) => x.id)));
+      check('style: turned-off basics go to skip', sentOff.skip.length === 1 && typeof sentOff.skip[0] === 'string', show(sentOff.skip));
+
+      f = fakeFetch([model()]);
+      await PM.claudeCheck({ text: 'But teh end' }, D(f, { settings: ST({ writingFormality: 'academic', writingPrefs: { oxfordComma: 'always', citations: 'apa' } }) }));
+      const sentAc = sentOf(f.calls[0]);
+      const rAc = Object.fromEntries(sentAc.style_rules.map((x) => [x.id, x.rule]));
+      check('style: academic adds its own rules', sentAc.formality === 'academic' && 'conjunctionStart' in rAc && 'slang' in rAc, show(Object.keys(rAc)));
+      check('style: a choice changes the wording sent', /APA/.test(rAc.citations || '') && rAc.oxfordComma !== sent.style_rules.find((x) => x.id === 'oxfordComma').rule, show([rAc.citations, rAc.oxfordComma]));
+
+      f = fakeFetch([model()]);
+      await PM.claudeCheck({ text: 'teh end' }, D(f, { settings: ST({ writingPrefsEnabled: false }) }));
+      check('style: master switch off sends no rules and no skips', eq(sentOf(f.calls[0]).style_rules, []) && eq(sentOf(f.calls[0]).skip, []));
+
+      // The cache follows the preferences: changing one asks again.
+      const shared = new Map();
+      f = fakeFetch([model()]);
+      await PM.claudeCheck({ text: 'teh end' }, D(f, { settings: ST(), cache: shared }));
+      await PM.claudeCheck({ text: 'teh end' }, D(f, { settings: ST(), cache: shared }));
+      const afterSame = f.calls.length;
+      await PM.claudeCheck({ text: 'teh end' }, D(f, { settings: ST({ writingPrefs: { passive: false } }), cache: shared }));
+      check('style: same preferences reuse the cache, a changed one asks again', afterSame === 1 && f.calls.length === 2, [afterSame, f.calls.length].join());
+
+      // Long rewrites: style edits get more room than proofreading edits, but not unlimited.
+      const longSentence = Array.from({ length: 30 }, (_, i) => 'word' + i).join(' ') + '.';
+      f = fakeFetch([styled([{ p: 1, before: longSentence, after: 'Short one. And another.', type: 'style', rule: 'longSentences', why: 'Split the sentence' }])]);
+      r = await PM.claudeCheck({ text: longSentence }, D(f, { settings: ST() }));
+      check('style: a 30-word rewrite is allowed for a style rule', r.issues.length === 1 && r.issues[0].pref === 'longSentences', show(r.issues));
+      f = fakeFetch([styled([{ p: 1, before: longSentence, after: 'Short one. And another.', type: 'grammar', rule: '', why: 'Too long for grammar' }])]);
+      r = await PM.claudeCheck({ text: longSentence }, D(f, { settings: ST() }));
+      check('style: the same span as a grammar edit is still refused', r.issues.length === 0, show(r.issues));
+      const huge = Array.from({ length: 70 }, (_, i) => 'w' + i).join(' ') + '.';
+      f = fakeFetch([styled([{ p: 1, before: huge, after: 'Tiny.', type: 'style', rule: 'clarity', why: 'x' }])]);
+      r = await PM.claudeCheck({ text: huge }, D(f, { settings: ST() }));
+      check('style: a rewrite of more than 60 words is refused', r.issues.length === 0, show(r.issues));
+
+      // Merging: a pattern's guess gives way once Claude has read the text.
+      const hText = 'The cake was eaten by me. It is fine.';
+      const guess = { offset: 0, length: 24, type: 'style', source: 'style', heuristic: true, replacements: [] };
+      const sureOne = { offset: 26, length: 2, type: 'style', source: 'style', replacements: ['x'] };
+      let hm = PM.mergeClaudeIssues([guess, sureOne], [], hText, { checkedEnd: hText.length });
+      check('merge: an unconfirmed guess is dropped after Claude read it', hm.length === 1 && hm[0] === sureOne, show(hm));
+      hm = PM.mergeClaudeIssues([guess, sureOne], [], hText, { checkedEnd: 10 });
+      check('merge: a guess past what Claude read stays', hm.length === 2);
+
+      f = fakeFetch([model()]);
+      r = await PM.claudeCheck({ text: userText }, D(f));
+      const fixed = applyAll(userText, r.issues);
+      check('end to end: the user\'s sentence', fixed === "Hi, I need help right away\n\nSome things don't work the way I want it to.", fixed);
+      check('end to end: four edits, sorted, non-overlapping', r.issues.length === 4 && r.issues.every((x, i, a) => i === 0 || a[i - 1].offset + a[i - 1].length <= x.offset), show(r.issues));
+      const merged = PM.mergeClaudeIssues([{ offset: 4, length: 1, type: 'grammar', replacements: ['I'] }, { offset: 6, length: 3, type: 'spelling', replacements: ['née', 'nee'] }], r.issues, userText);
+      check('end to end: merged with base issues, Claude wins overlaps', eq(merged, r.issues));
+
+      document.getElementById('summary').textContent = (pass === total ? 'ALL PASSED ' : 'FAILURES ') + `${pass}/${total}`;
+      document.title = `${pass}/${total} passed`;
+    })().catch((e) => {
+      document.getElementById('summary').textContent = 'CRASHED ' + e.message + ` after ${pass}/${total}`;
+      console.error(e);
+    });
+  </script>
+</body>
+</html>

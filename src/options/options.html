@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Athena Writer settings</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="shell">
+  <aside class="rail">
+    <a class="brand" href="#checking">
+      <img src="../../icons/icon48.png" width="32" height="32" alt="">
+      <span><b>Athena Writer</b><small>Writing assistant</small></span>
+    </a>
+    <nav class="toc" aria-label="Sections">
+      <a href="#checking">Checking</a>
+      <a href="#checks">Smart checks</a>
+      <a href="#prefs">Writing preferences</a>
+      <a href="#shortcuts">InstaFix</a>
+      <a href="#dictation">Dictation</a>
+      <a href="#snippets">Snippets</a>
+      <a href="#claude">Claude</a>
+      <a href="#plugins">Plugins</a>
+      <a href="#notes">Notes</a>
+      <a href="#kb">Knowledge Base</a>
+      <a href="#translation">Translation</a>
+      <a href="#dictionary-section">Dictionary</a>
+      <a href="#rules-section">Rules</a>
+      <a href="#sites-section">Sites</a>
+      <a href="#debug">Debug log</a>
+    </nav>
+    <p class="rail-foot">Free and open source (MIT). Nothing you write is sent to its authors.</p>
+  </aside>
+  <main>
+    <h1>Settings</h1>
+    <p class="sub">Choose how your writing is checked, what Athena Writer knows about your team’s terms, and where it stays out of the way.</p>
+
+    <!-- ===================================================== Checking -->
+    <section id="checking">
+      <div class="sc-row qf-row">
+        <div>
+          <b>Show the Athena mark</b>
+          <small>A small mark in the corner of the box you’re writing in shows that Athena Writer is on,
+          and how many suggestions it has. Click it to fix them or pause the site.</small>
+        </div>
+        <input type="checkbox" class="switch" data-setting="showIndicator" aria-label="Show the Athena mark">
+      </div>
+      <h2>Checking engine</h2>
+      <p class="hint">For fixes that read the whole sentence, add <a href="#claude">Check my writing with Claude</a> on top of either engine.</p>
+      <label class="choice">
+        <input type="radio" name="engine" value="local">
+        <span>
+          <b>Built-in rules</b> <em class="tag">Private</em>
+          <small>Runs on your device. Nothing you type leaves your computer. English only, and it
+          catches common mistakes (misspellings, a/an, repeated words, its/it’s, capitalization,
+          spacing) rather than everything.</small>
+        </span>
+      </label>
+      <label class="choice">
+        <input type="radio" name="engine" value="languagetool">
+        <span>
+          <b>LanguageTool</b> <em class="tag">Full grammar</em>
+          <small>Much deeper grammar, spelling and style checking in 30+ languages using the open-source
+          <a href="https://languagetool.org" target="_blank" rel="noopener">LanguageTool</a>.
+          The text of the field you are typing in is sent to the server below to be checked.
+          Run your own server to keep everything private.</small>
+        </span>
+      </label>
+
+      <div id="ltSettings" class="nested">
+        <label class="field">
+          <span>Server</span>
+          <input type="url" id="ltServer" placeholder="https://api.languagetool.org" spellcheck="false">
+          <small>The public server is free (about 20 checks a minute). To self-host:
+          <code>docker run -d -p 8010:8010 erikvl87/languagetool</code>, then use
+          <code>http://localhost:8010</code>.</small>
+        </label>
+        <label class="field">
+          <span>Language</span>
+          <select id="language">
+            <option value="auto">Detect automatically</option>
+            <option value="en-US">English (US)</option>
+            <option value="en-GB">English (UK)</option>
+            <option value="en-CA">English (Canada)</option>
+            <option value="en-AU">English (Australia)</option>
+            <option value="de-DE">German</option>
+            <option value="fr">French</option>
+            <option value="es">Spanish</option>
+            <option value="pt-BR">Portuguese (Brazil)</option>
+            <option value="pt-PT">Portuguese (Portugal)</option>
+            <option value="it">Italian</option>
+            <option value="nl">Dutch</option>
+            <option value="pl-PL">Polish</option>
+            <option value="uk-UA">Ukrainian</option>
+            <option value="ca-ES">Catalan</option>
+            <option value="sv">Swedish</option>
+            <option value="da-DK">Danish</option>
+          </select>
+        </label>
+        <details>
+          <summary>LanguageTool Premium account (optional)</summary>
+          <label class="field">
+            <span>Username (email)</span>
+            <input type="text" id="ltUsername" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="field">
+            <span>API key</span>
+            <input type="password" id="ltApiKey" autocomplete="off" spellcheck="false">
+          </label>
+        </details>
+        <button type="button" id="test" class="secondary">Save and test connection</button>
+        <span id="testResult" class="hint" role="status"></span>
+      </div>
+    </section>
+
+    <!-- ===================================================== Smart checks -->
+    <section id="checks">
+      <h2>Smart checks</h2>
+      <p class="hint">Beyond grammar. These run on your device as you type and are saved automatically.</p>
+      <div class="rows">
+        <div class="sc-row">
+          <div><b>Promises</b>
+            <small>When you write “I’ll send the report by Friday”, offers to save it to your Notes as an action with the due date.</small></div>
+          <input type="checkbox" class="switch" data-setting="checkPromises" aria-label="Promises">
+        </div>
+        <div class="sc-row">
+          <div><b>Team wording</b>
+            <small>Marks words your Knowledge Base says to avoid and offers the term your team uses.</small></div>
+          <input type="checkbox" class="switch" data-setting="checkTeamStyle" aria-label="Team wording">
+        </div>
+        <div class="sc-row">
+          <div><b>Sensitive information</b>
+            <small>Warns before you send an API key, password, card number or Social Security number, and can mask it.</small></div>
+          <input type="checkbox" class="switch" data-setting="checkSensitive" aria-label="Sensitive information">
+        </div>
+        <div class="sc-row">
+          <div><b>Date mismatches</b>
+            <small>Catches a weekday that doesn’t match its date, such as “Friday, December 24” when the 24th is a Thursday.</small></div>
+          <input type="checkbox" class="switch" data-setting="checkDates" aria-label="Date mismatches">
+        </div>
+        <div class="sc-row">
+          <div><b>Vague dates</b>
+            <small>Offers the exact date for “tomorrow” or “next Friday”, so readers in other time zones aren’t left guessing.</small></div>
+          <input type="checkbox" class="switch" data-setting="checkRelativeDates" aria-label="Vague dates">
+        </div>
+        <div class="sc-row">
+          <div><b>Leftover placeholders</b>
+            <small>Catches [NAME], {{first_name}}, TODO and similar fill-ins before you send.</small></div>
+          <input type="checkbox" class="switch" data-setting="checkPlaceholders" aria-label="Leftover placeholders">
+        </div>
+        <div class="sc-row">
+          <div><b>Plain language</b>
+            <small>Marks very long sentences and stacked hedges like “I think maybe we could possibly”.</small></div>
+          <input type="checkbox" class="switch" data-setting="checkPlainLanguage" aria-label="Plain language">
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== Writing preferences -->
+    <section id="prefs">
+      <div class="sec-head">
+        <h2>Writing preferences</h2>
+        <label class="inline"><input type="checkbox" class="switch" data-setting="writingPrefsEnabled"> Check my writing against these</label>
+      </div>
+      <p class="hint">Your house style. Each rule you switch on gets a blue underline where your writing breaks it.
+        Small mechanical fixes, such as punctuation, spelling variety and abbreviations, are applied by InstaFix.
+        Anything that rewords a sentence is only ever offered, never applied on its own.</p>
+      <label class="field narrow">
+        <span>I mostly write</span>
+        <select id="prefFormality"></select>
+        <small id="prefFormalityNote"></small>
+      </label>
+      <p id="prefClaudeNote" class="hint note" hidden></p>
+      <div id="prefList"></div>
+      <button type="button" class="secondary small" id="prefReset">Reset to defaults</button>
+    </section>
+
+    <!-- ===================================================== Shortcut -->
+    <section id="shortcuts">
+      <h2>InstaFix</h2>
+      <p class="hint">Fix everything at once, with one key.</p>
+      <div class="sc-row qf-row">
+        <div>
+          <b>InstaFix bubble</b>
+          <small>When you pause typing, a small bubble at the end of your sentence offers to
+          fix every issue. Press <kbd>Tab</kbd> or click it to accept.</small>
+        </div>
+        <input type="checkbox" id="instaFixBubble" class="switch" aria-label="InstaFix bubble">
+      </div>
+      <div class="sc-row">
+        <div>
+          <b>Accept all suggestions</b>
+          <small>Applies the first suggestion for every underline in the field you’re typing in.
+          In plain text boxes it’s a single edit, so one undo reverts it.</small>
+        </div>
+        <div class="sc-ctrl">
+          <kbd id="scLabel" class="big"></kbd>
+          <button type="button" class="secondary small" id="scChange">Change</button>
+          <button type="button" class="secondary small" id="scOff">Turn off</button>
+          <button type="button" class="secondary small" id="scReset">Reset</button>
+        </div>
+      </div>
+      <p id="scHint" class="hint" role="status">Saved automatically.</p>
+    </section>
+
+    <!-- ===================================================== Dictation -->
+    <section id="dictation">
+      <div class="sec-head">
+        <h2>Dictation</h2>
+        <label class="inline"><input type="checkbox" class="switch" data-setting="dictationEnabled"> Let me dictate into text boxes</label>
+      </div>
+      <p class="hint">Speak instead of typing. Click into a text box and press the shortcut, or choose
+        <b>Dictate</b> from the Athena mark. Your words go in where the cursor is, and the usual checks and
+        InstaFix tidy them up. Press the shortcut again or <kbd>Esc</kbd> to stop.</p>
+      <p id="dkSupport" class="hint note" hidden></p>
+      <div class="rows">
+        <div class="sc-row">
+          <div>
+            <b>Start and stop dictating</b>
+            <small>Works while the cursor is in a text box. The first time on a site, Chrome asks to use
+            the microphone for that site.</small>
+          </div>
+          <div class="sc-ctrl">
+            <kbd id="dkLabel" class="big"></kbd>
+            <button type="button" class="secondary small" id="dkChange">Change</button>
+            <button type="button" class="secondary small" id="dkOff">Turn off</button>
+            <button type="button" class="secondary small" id="dkReset">Reset</button>
+          </div>
+        </div>
+        <div class="sc-row">
+          <div>
+            <b>Language</b>
+            <small>The language you speak in.</small>
+          </div>
+          <select id="dictationLang" aria-label="Dictation language"></select>
+        </div>
+        <div class="sc-row">
+          <div>
+            <b>Spoken punctuation</b>
+            <small>Say “comma”, “period”, “question mark”, “exclamation point”, “colon”, “semicolon”,
+            “new line”, “new paragraph”, “open quote” or “close quote”. Sentences are capitalized for you.</small>
+          </div>
+          <input type="checkbox" class="switch" data-setting="dictationPunctuation" aria-label="Spoken punctuation">
+        </div>
+        <div class="sc-row">
+          <div>
+            <b>Keep my voice on this device</b> <em class="tag">Private</em>
+            <small>Uses the speech recognizer built into Chrome, so no audio leaves your computer. The
+            language downloads once. With this off, Chrome sends the audio to its speech service to turn
+            it into text. <span id="dkDevice"></span></small>
+          </div>
+          <input type="checkbox" class="switch" data-setting="dictationOnDevice" aria-label="Keep my voice on this device">
+        </div>
+      </div>
+      <p id="dkHint" class="hint" role="status">Saved automatically.</p>
+    </section>
+
+    <!-- ===================================================== Snippets -->
+    <section id="snippets">
+      <div class="sec-head">
+        <h2>Snippets</h2>
+        <label class="inline"><input type="checkbox" class="switch" data-setting="snippetsEnabled"> Expand snippets with Tab</label>
+      </div>
+      <p class="hint">Type a short code, then press <kbd>Tab</kbd> to swap it for text you use often.
+        Start codes with a symbol such as <code>;</code> so they never collide with real words.
+        <span id="snipTokens"></span> Saved automatically, on this device.</p>
+      <div id="snipList" class="snips"></div>
+      <button type="button" class="secondary" id="snipAdd">Add snippet</button>
+      <span id="snipStatus" class="hint" role="status"></span>
+    </section>
+
+    <!-- ===================================================== Claude -->
+    <section id="claude">
+      <h2>Claude</h2>
+      <p class="hint">Connect Claude with your own Anthropic API key to rewrite text you select, and to have
+        Claude proofread as you type. Claude reads whole sentences, so it fixes mistakes the other engines
+        miss or guess wrong.</p>
+      <p id="aiState" class="conn" role="status"></p>
+      <div class="nested flat">
+        <label class="field">
+          <span>API key</span>
+          <input type="password" id="aiKey" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+          <small>Create one in the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console</a>.
+          That is a developer account, separate from a Claude.ai subscription, and each rewrite or check is billed to it.
+          The key is kept on this device and is only ever sent to the API address below.</small>
+        </label>
+        <label class="field">
+          <span>Model</span>
+          <select id="aiModel"></select>
+          <small id="aiModelNote"></small>
+        </label>
+        <details>
+          <summary>Advanced</summary>
+          <label class="field">
+            <span>API address</span>
+            <input type="url" id="aiBase" placeholder="https://api.anthropic.com" spellcheck="false">
+            <small>Change this only if your company routes Claude through its own gateway.</small>
+          </label>
+        </details>
+        <button type="button" id="aiSave">Save and test</button>
+        <button type="button" class="secondary" id="aiDisconnect" hidden>Disconnect</button>
+        <span id="aiResult" class="hint" role="status"></span>
+      </div>
+      <div class="rows">
+      <div class="sc-row">
+        <div>
+          <b>Rewrite</b>
+          <small>Show a Rewrite button when I select text. Improve it, shorten it, change the tone,
+          or say what you want in your own words.</small>
+        </div>
+        <input type="checkbox" class="switch" data-setting="rewriteEnabled" aria-label="Show a Rewrite button when I select text">
+      </div>
+      <div class="sc-row">
+        <div>
+          <b>Check my writing with Claude</b>
+          <small>When you pause, Claude proofreads the box you’re writing in and its fixes replace the
+          quick engine’s guesses. This sends that text to Anthropic, so it is off until you turn it on.
+          Card numbers, keys and passwords that Athena Writer recognizes are hidden first, and single-line
+          boxes such as search are never sent.</small>
+          <small id="aiCheckState" role="status" hidden></small>
+        </div>
+        <input type="checkbox" class="switch" data-setting="claudeCheck" aria-label="Check my writing with Claude">
+      </div>
+      </div>
+      <div class="nested flat">
+        <label class="field">
+          <span>Model for checking</span>
+          <select id="aiCheckModel"></select>
+          <small>Checks run every time you pause, so a faster model keeps underlines quick and costs less.
+          Claude Haiku 5.5 is the fastest and costs a small fraction of Opus.</small>
+        </label>
+      </div>
+      <p class="hint fine">What is sent. For a rewrite: the text you selected, your instruction, the page’s title
+        and address, and whatever your plugins below add. For the check, only while it is on: the text of the
+        box you’re writing in, plus your dictionary words and Knowledge Base term names so Claude leaves them
+        alone. With the check off, nothing is sent while you type.</p>
+    </section>
+
+    <!-- ===================================================== Plugins -->
+    <section id="plugins">
+      <h2>Plugins</h2>
+      <p class="hint">Plugins give Claude extra context for a rewrite, so it can do things like use your team’s
+        terms or drop in a calendar link. Each one says exactly what it shares.</p>
+      <p id="plugLocked" class="hint" hidden>Connect Claude above to turn plugins on.</p>
+      <div id="plugList" class="plugs"></div>
+    </section>
+
+    <!-- ===================================================== Notes -->
+    <section id="notes">
+      <div class="sec-head">
+        <h2>Notes</h2>
+        <label class="inline"><input type="checkbox" id="notesEnabled" class="switch"> Show Add note and Add action when I select text</label>
+      </div>
+      <p class="hint">Select text on any page and choose <b>Add note</b> or <b>Add action</b>
+        (or right-click). Each item is saved with the time and the page it came from, and your Notes
+        document sorts them for you: open actions first, then notes by day and page.
+        Notes stay on this device.</p>
+      <button type="button" class="secondary" id="openNotes">Open notes</button>
+    </section>
+
+    <!-- ===================================================== Knowledge Base -->
+    <section id="kb">
+      <div class="sec-head">
+        <h2>Knowledge Base</h2>
+        <label class="inline"><input type="checkbox" id="kbEnabled" class="switch"> Highlight terms while I write</label>
+      </div>
+      <p class="hint">Explain your team’s terms, acronyms and product names. When one appears in
+        something you’re writing, Athena Writer gives it a subtle dotted underline; hover it to see what it
+        means and the links you added. Terms here are never marked as misspelled. Saved automatically.</p>
+
+      <label class="inline kb-read"><input type="checkbox" class="switch" data-setting="kbReading"> Explain terms on pages I read, too</label>
+
+      <div class="kb-tools">
+        <input type="search" id="kbSearch" placeholder="Search terms" aria-label="Search terms" data-athena-writer="false">
+        <button type="button" id="kbAdd">Add term</button>
+        <button type="button" class="secondary" id="kbImport">Import</button>
+        <button type="button" class="secondary" id="kbExport">Export</button>
+        <input type="file" id="kbFile" accept="application/json,.json" hidden>
+      </div>
+      <p id="kbStatus" class="hint" role="status"></p>
+
+      <form id="kbForm" class="kb-form" hidden>
+        <h3 id="kbFormTitle">Add term</h3>
+        <label class="field">
+          <span>Term</span>
+          <input type="text" id="kbTerm" required autocomplete="off" data-athena-writer="false" placeholder="e.g. SLA">
+        </label>
+        <label class="field">
+          <span>Also matches <em class="opt">optional</em></span>
+          <input type="text" id="kbAliases" autocomplete="off" data-athena-writer="false" placeholder="e.g. service level agreement, SLAs">
+          <small>Other spellings or names, separated by commas.</small>
+        </label>
+        <label class="field">
+          <span>Use instead of <em class="opt">optional</em></span>
+          <input type="text" id="kbAvoid" autocomplete="off" data-athena-writer="false" placeholder="e.g. uptime guarantee, service promise">
+          <small>Wording your team avoids, separated by commas. Athena Writer marks it and offers this term.</small>
+        </label>
+        <label class="field">
+          <span>What it means</span>
+          <textarea id="kbDefinition" rows="4" data-athena-writer="false" placeholder="A short, plain explanation."></textarea>
+        </label>
+        <div class="field">
+          <span>Links <em class="opt">optional</em></span>
+          <div id="kbLinks" class="kb-links"></div>
+          <button type="button" class="secondary small" id="kbAddLink">Add link</button>
+        </div>
+        <label class="inline"><input type="checkbox" id="kbMatchCase"> Match case (only highlight this exact capitalization)</label>
+        <div class="form-btns">
+          <button type="submit" id="kbSave">Save term</button>
+          <button type="button" class="secondary" id="kbCancel">Cancel</button>
+          <button type="button" class="danger" id="kbDelete" hidden>Delete</button>
+        </div>
+      </form>
+
+      <ul id="kbList" class="kb-list"></ul>
+      <p id="kbEmpty" class="hint">No terms yet. Add one, import a file, or select text on any page,
+        right-click, and choose <b>Add to Knowledge Base</b>.</p>
+    </section>
+
+    <!-- ===================================================== Translation -->
+    <section id="translation">
+      <div class="sec-head">
+        <h2>Translation</h2>
+        <label class="inline"><input type="checkbox" id="translateEnabled" class="switch"> Show a Translate button when I select text</label>
+      </div>
+      <p class="hint">Select text anywhere, then click <b>Translate</b>, or right-click and choose
+        <b>Translate</b>. In a text box you can replace the selection with the translation.</p>
+      <label class="choice">
+        <input type="radio" name="translateEngine" value="browser">
+        <span>
+          <b>On-device</b> <em class="tag">Private</em>
+          <small>Uses the translator built into Chrome. Text never leaves your computer; each language pair
+          downloads once. <span id="browserStatus"></span></small>
+        </span>
+      </label>
+      <label class="choice">
+        <input type="radio" name="translateEngine" value="libretranslate">
+        <span>
+          <b>LibreTranslate</b> <em class="tag">Open source</em>
+          <small>Selected text is sent to the LibreTranslate server below. Self-host for privacy:
+          <code>docker run -d -p 5000:5000 libretranslate/libretranslate</code>, then use
+          <code>http://localhost:5000</code>. The libretranslate.com server needs an API key.</small>
+        </span>
+      </label>
+      <div id="libreSettings" class="nested">
+        <label class="field">
+          <span>Server</span>
+          <input type="url" id="libreServer" placeholder="https://libretranslate.com" spellcheck="false">
+        </label>
+        <label class="field">
+          <span>API key <em class="opt">optional for self-hosted servers</em></span>
+          <input type="password" id="libreApiKey" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+      <label class="choice">
+        <input type="radio" name="translateEngine" value="mymemory">
+        <span>
+          <b>MyMemory</b> <em class="tag">Free, no setup</em>
+          <small>Selected text is sent to the free MyMemory service (about 5,000 characters a day).
+          Works in any browser.</small>
+        </span>
+      </label>
+      <label class="field narrow">
+        <span>Translate into</span>
+        <select id="translateTo"></select>
+        <small>You can also change the language on each translation.</small>
+      </label>
+    </section>
+
+    <!-- ===================================================== Dictionary -->
+    <section id="dictionary-section">
+      <h2>Personal dictionary</h2>
+      <p class="hint">Words that should never be marked as misspelled. One per line.</p>
+      <textarea id="dictionary" rows="5" spellcheck="false" data-athena-writer="false"></textarea>
+    </section>
+
+    <section id="rules-section">
+      <h2>Rules you turned off</h2>
+      <ul id="rules" class="rules"></ul>
+      <p id="noRules" class="hint">None. Use “Turn off this rule” on a suggestion to hide that kind of suggestion.</p>
+    </section>
+
+    <section id="sites-section">
+      <h2>Sites where Athena Writer is off</h2>
+      <p class="hint">One domain per line, for example <code>docs.example.com</code>. You can also toggle a site from the toolbar button.</p>
+      <textarea id="sites" rows="4" spellcheck="false" data-athena-writer="false"></textarea>
+
+      <h2 id="quiet">Other writing help on the page</h2>
+      <p class="hint">While Athena Writer is on for a site, it can hide other assistants that crowd the box you’re
+        writing in. Nothing is switched off for good: pause Athena Writer on the site and they are back.</p>
+      <div class="rows">
+        <div class="sc-row">
+          <div>
+            <b>Hide Gemini in Gmail’s compose window</b>
+            <small>Hides the “Help me write” button and prompt bar. Gmail changes its pages often, so this
+            is a best effort. If something still shows, click the Athena mark and choose
+            <b>Hide something here</b>. To turn Gemini off completely, use Gmail’s own smart features setting.</small>
+          </div>
+          <input type="checkbox" class="switch" data-setting="hideGemini" aria-label="Hide Gemini in Gmail’s compose window">
+        </div>
+      </div>
+      <h3>Things you chose to hide</h3>
+      <ul id="hiddenList" class="rules"></ul>
+      <p id="noHidden" class="hint">None. Click the Athena mark in a box and choose “Hide something here”.</p>
+    </section>
+
+    <!-- ========================================================== Debug log -->
+    <section id="debug">
+      <h2>Debug log</h2>
+      <p class="hint">A record of what Athena Writer did, so a wrong suggestion or a bug can be looked at later:
+        each check, each fix, anything you report and any error. It stays on this computer and nothing is sent
+        anywhere. API keys, passwords, card numbers and Social Security numbers are hidden before anything is saved.</p>
+      <div class="rows">
+        <div class="sc-row">
+          <div>
+            <b>Keep a debug log</b>
+            <small>While this is on, every suggestion card has a <b>Report as wrong</b> button, and the
+            Athena mark has <b>Report a problem here</b>. The log holds the newest 500 entries, with a short
+            piece of the text around each one.</small>
+          </div>
+          <input type="checkbox" class="switch" data-setting="debugLogEnabled" aria-label="Keep a debug log">
+        </div>
+      </div>
+      <div class="bar-inline">
+        <button type="button" class="secondary" id="openLog">Open the debug log</button>
+        <span id="logCount" class="hint" role="status"></span>
+      </div>
+    </section>
+
+    <div class="bar">
+      <button type="button" id="save">Save</button>
+      <span id="status" class="hint" role="status"></span>
+    </div>
+
+    <footer>
+      Fields marked <code>data-athena-writer="false"</code> or <code>data-gramm="false"</code>, password
+      fields and code editors are never checked.
+    </footer>
+  </main>
+  </div>
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/kb.js"></script>
+  <script src="../shared/insights.js"></script>
+  <script src="../shared/style.js"></script>
+  <script src="../content/dictate.js"></script>
+  <script src="../shared/claude.js"></script>
+  <script src="../shared/plugins.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

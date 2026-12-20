@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>Athena Writer apply test</title>
+<!-- Applies every suggestion in each demo field (outside the extension, with a stub chrome API)
+     and prints the corrected text. Serve the repo root, then open /test/apply.test.html.
+     Headless: chrome --headless=new --virtual-time-budget=30000 --dump-dom http://localhost:8765/test/apply.test.html -->
+<body><pre id="out"></pre><script>
+globalThis.chrome={storage:{sync:{get:async()=>({}),set:async()=>{}},local:{get:async()=>({}),set:async()=>{}},onChanged:{addListener(){}}},runtime:{id:'x',sendMessage:async()=>({}),onMessage:{addListener(){}}}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{ const res={}; try {
+ const html=await (await fetch('demo.html')).text(); const doc=new DOMParser().parseFromString(html,'text/html');
+ document.head.append(...doc.head.querySelectorAll('style')); document.body.prepend(...doc.body.childNodes);
+ for (const s of ['../src/shared/settings.js','../src/shared/kb.js','../src/shared/rules.js','../src/content/adapters.js','../src/content/ui.js','../src/content/translate.js','../src/content/content.js']) await new Promise(r=>{const e=document.createElement('script');e.src=s;e.onload=r;document.head.append(e);});
+ const D=AthenaWriter.ui.debug;
+ for (const id of ['ta','inp','ce']) {
+   const el=document.getElementById(id); let inputs=0; el.addEventListener('input',()=>inputs++);
+   el.focus(); el.dispatchEvent(new FocusEvent('focusin',{bubbles:true,composed:true}));
+   await sleep(500); D.render();
+   const before=D.geoms().length; let fixes=0;
+   // apply every suggestion, one at a time (offsets shift after each edit)
+   for (let k=0;k<30;k++){ D.render(); const g=D.geoms(); if(!g.length) break; D.apply(0); fixes++; await sleep(400); }
+   D.render();
+   res[id]={before,fixes,after:D.geoms().length,inputs,text:(el.value??el.innerText)};
+ }
+ // opt-out field must not attach
+ const off=document.getElementById('off'); off.focus(); off.dispatchEvent(new FocusEvent('focusin',{bubbles:true,composed:true})); await sleep(400); D.render();
+ res.optOutGeoms=D.geoms().length;
+ } catch(e){ res.err=e.stack; } document.getElementById('out').textContent=JSON.stringify(res,null,1); })();
+</script>

@@ -1,0 +1,1314 @@
+{
+ "generated": "2026-12-18 19:36:03",
+ "rules_sha1": "52381c05a9213911fa9fbe095b508cb7192ac7a0",
+ "local_runner": "JavaScriptCore (jsc)",
+ "lt_version": "6.9-SNAPSHOT",
+ "skipped": [],
+ "datasets": {
+  "W&I A (beginner) dev": {
+   "size": {
+    "essays": 130,
+    "sentences_approx": 1015,
+    "words": 16541,
+    "gold_edits": 3203,
+    "gold_detection_only": 82,
+    "clean_examples": 0,
+    "lt_language": "en-GB",
+    "source": "data/wi+locness/json/A.dev.json"
+   },
+   "engines": {
+    "local": {
+     "docs_evaluated": 130,
+     "detection": {
+      "precision": 0.9495798319327731,
+      "recall": 0.07243209491102091,
+      "f05": 0.27749374961629736,
+      "tp_pred": 226,
+      "n_pred": 238,
+      "tp_gold": 232,
+      "n_gold": 3203
+     },
+     "correction": {
+      "precision": 0.6932773109243697,
+      "recall": 0.05286767061839154,
+      "f05": 0.2025534004419347,
+      "tp_pred": 165,
+      "n_pred": 238,
+      "tp_gold": 165,
+      "n_gold": 3121
+     },
+     "false_alarms": {
+      "count": 23,
+      "words": 16782,
+      "per_1k_words": 1.3705160290787748,
+      "by_rule": {
+       "PM_SPACE_BEFORE_PUNCT": 9,
+       "PM_SENTENCE_CAPITAL": 8,
+       "PM_A_AN": 2,
+       "PM_REPEATED_WORD": 2,
+       "PM_I_LOWER": 1,
+       "PM_MISSING_SPACE": 1
+      }
+     },
+     "recall_by_category": {
+      "spelling": {
+       "gold": 214,
+       "detected": 3,
+       "recall": 0.014018691588785047
+      },
+      "punctuation": {
+       "gold": 502,
+       "detected": 33,
+       "recall": 0.06573705179282868
+      },
+      "capitalization/whitespace": {
+       "gold": 328,
+       "detected": 170,
+       "recall": 0.5182926829268293
+      },
+      "grammar/word choice": {
+       "gold": 1414,
+       "detected": 16,
+       "recall": 0.011315417256011316
+      },
+      "missing/extra word": {
+       "gold": 663,
+       "detected": 10,
+       "recall": 0.015082956259426848
+      },
+      "other": {
+       "gold": 82,
+       "detected": 0,
+       "recall": 0.0
+      }
+     }
+    }
+   }
+  },
+  "W&I B (intermediate) dev": {
+   "size": {
+    "essays": 100,
+    "sentences_approx": 1272,
+    "words": 21016,
+    "gold_edits": 2676,
+    "gold_detection_only": 54,
+    "clean_examples": 0,
+    "lt_language": "en-GB",
+    "source": "data/wi+locness/json/B.dev.json"
+   },
+   "engines": {
+    "local": {
+     "docs_evaluated": 100,
+     "detection": {
+      "precision": 0.9320388349514563,
+      "recall": 0.03662182361733931,
+      "f05": 0.15823891923894612,
+      "tp_pred": 96,
+      "n_pred": 103,
+      "tp_gold": 98,
+      "n_gold": 2676
+     },
+     "correction": {
+      "precision": 0.6504854368932039,
+      "recall": 0.02555301296720061,
+      "f05": 0.11041529334212262,
+      "tp_pred": 67,
+      "n_pred": 103,
+      "tp_gold": 67,
+      "n_gold": 2622
+     },
+     "false_alarms": {
+      "count": 23,
+      "words": 21199,
+      "per_1k_words": 1.0849568375866787,
+      "by_rule": {
+       "PM_SPACE_BEFORE_PUNCT": 15,
+       "PM_REPEATED_WORD": 4,
+       "PM_SENTENCE_CAPITAL": 2,
+       "PM_MISSING_SPACE": 1,
+       "PM_A_AN": 1
+      }
+     },
+     "recall_by_category": {
+      "spelling": {
+       "gold": 156,
+       "detected": 0,
+       "recall": 0.0
+      },
+      "punctuation": {
+       "gold": 479,
+       "detected": 14,
+       "recall": 0.029227557411273485
+      },
+      "capitalization/whitespace": {
+       "gold": 200,
+       "detected": 69,
+       "recall": 0.345
+      },
+      "grammar/word choice": {
+       "gold": 1215,
+       "detected": 11,
+       "recall": 0.00905349794238683
+      },
+      "missing/extra word": {
+       "gold": 572,
+       "detected": 4,
+       "recall": 0.006993006993006993
+      },
+      "other": {
+       "gold": 54,
+       "detected": 0,
+       "recall": 0.0
+      }
+     }
+    }
+   }
+  },
+  "W&I C (advanced) dev": {
+   "size": {
+    "essays": 70,
+    "sentences_approx": 1091,
+    "words": 19004,
+    "gold_edits": 1117,
+    "gold_detection_only": 14,
+    "clean_examples": 1,
+    "lt_language": "en-GB",
+    "source": "data/wi+locness/json/C.dev.json"
+   },
+   "engines": {
+    "local": {
+     "docs_evaluated": 70,
+     "detection": {
+      "precision": 0.875,
+      "recall": 0.012533572068039392,
+      "f05": 0.05927180355630822,
+      "tp_pred": 14,
+      "n_pred": 16,
+      "tp_gold": 14,
+      "n_gold": 1117
+     },
+     "correction": {
+      "precision": 0.6875,
+      "recall": 0.009972801450589302,
+      "f05": 0.04712939160239931,
+      "tp_pred": 11,
+      "n_pred": 16,
+      "tp_gold": 11,
+      "n_gold": 1103
+     },
+     "false_alarms": {
+      "count": 5,
+      "words": 19074,
+      "per_1k_words": 0.26213694033763235,
+      "by_rule": {
+       "PM_SPACE_BEFORE_PUNCT": 3,
+       "PM_THEN_THAN": 1,
+       "PM_MISSING_SPACE": 1
+      }
+     },
+     "recall_by_category": {
+      "spelling": {
+       "gold": 63,
+       "detected": 3,
+       "recall": 0.047619047619047616
+      },
+      "punctuation": {
+       "gold": 227,
+       "detected": 2,
+       "recall": 0.00881057268722467
+      },
+      "capitalization/whitespace": {
+       "gold": 39,
+       "detected": 7,
+       "recall": 0.1794871794871795
+      },
+      "grammar/word choice": {
+       "gold": 530,
+       "detected": 0,
+       "recall": 0.0
+      },
+      "missing/extra word": {
+       "gold": 244,
+       "detected": 2,
+       "recall": 0.00819672131147541
+      },
+      "other": {
+       "gold": 14,
+       "detected": 0,
+       "recall": 0.0
+      }
+     }
+    }
+   }
+  },
+  "LOCNESS N (native) dev": {
+   "size": {
+    "essays": 50,
+    "sentences_approx": 1018,
+    "words": 20614,
+    "gold_edits": 967,
+    "gold_detection_only": 21,
+    "clean_examples": 0,
+    "lt_language": "en-GB",
+    "source": "data/wi+locness/json/N.dev.json"
+   },
+   "engines": {
+    "local": {
+     "docs_evaluated": 50,
+     "detection": {
+      "precision": 0.71875,
+      "recall": 0.02481902792140641,
+      "f05": 0.1090348832615652,
+      "tp_pred": 23,
+      "n_pred": 32,
+      "tp_gold": 24,
+      "n_gold": 967
+     },
+     "correction": {
+      "precision": 0.5625,
+      "recall": 0.019027484143763214,
+      "f05": 0.08379888268156425,
+      "tp_pred": 18,
+      "n_pred": 32,
+      "tp_gold": 18,
+      "n_gold": 946
+     },
+     "false_alarms": {
+      "count": 8,
+      "words": 20594,
+      "per_1k_words": 0.388462659026901,
+      "by_rule": {
+       "PM_SPACE_BEFORE_PUNCT": 5,
+       "PM_MISSING_SPACE": 2,
+       "PM_SENTENCE_CAPITAL": 1
+      }
+     },
+     "recall_by_category": {
+      "spelling": {
+       "gold": 150,
+       "detected": 12,
+       "recall": 0.08
+      },
+      "punctuation": {
+       "gold": 413,
+       "detected": 1,
+       "recall": 0.002421307506053269
+      },
+      "capitalization/whitespace": {
+       "gold": 78,
+       "detected": 8,
+       "recall": 0.10256410256410256
+      },
+      "grammar/word choice": {
+       "gold": 212,
+       "detected": 2,
+       "recall": 0.009433962264150943
+      },
+      "missing/extra word": {
+       "gold": 93,
+       "detected": 1,
+       "recall": 0.010752688172043012
+      },
+      "other": {
+       "gold": 21,
+       "detected": 0,
+       "recall": 0.0
+      }
+     }
+    }
+   }
+  },
+  "FCE test": {
+   "size": {
+    "essays": 194,
+    "sentences_approx": 2804,
+    "words": 36970,
+    "gold_edits": 4787,
+    "gold_detection_only": 211,
+    "clean_examples": 0,
+    "lt_language": "en-GB",
+    "source": "data/fce/json/fce.test.json"
+   },
+   "engines": {
+    "local": {
+     "docs_evaluated": 194,
+     "detection": {
+      "precision": 0.7987421383647799,
+      "recall": 0.028410277835805305,
+      "f05": 0.1243583005133596,
+      "tp_pred": 127,
+      "n_pred": 159,
+      "tp_gold": 136,
+      "n_gold": 4787
+     },
+     "correction": {
+      "precision": 0.432258064516129,
+      "recall": 0.014641608391608392,
+      "f05": 0.06447267128560431,
+      "tp_pred": 67,
+      "n_pred": 155,
+      "tp_gold": 67,
+      "n_gold": 4576
+     },
+     "false_alarms": {
+      "count": 41,
+      "words": 36659,
+      "per_1k_words": 1.1184156687307345,
+      "by_rule": {
+       "PM_SPACE_BEFORE_PUNCT": 24,
+       "PM_SENTENCE_CAPITAL": 10,
+       "PM_DOUBLE_PUNCT": 5,
+       "PM_MISSING_SPACE": 1,
+       "PM_REPEATED_WORD": 1
+      }
+     },
+     "recall_by_category": {
+      "spelling": {
+       "gold": 535,
+       "detected": 35,
+       "recall": 0.06542056074766354
+      },
+      "punctuation": {
+       "gold": 529,
+       "detected": 13,
+       "recall": 0.024574669187145556
+      },
+      "capitalization/whitespace": {
+       "gold": 221,
+       "detected": 25,
+       "recall": 0.11312217194570136
+      },
+      "grammar/word choice": {
+       "gold": 2104,
+       "detected": 24,
+       "recall": 0.011406844106463879
+      },
+      "missing/extra word": {
+       "gold": 1187,
+       "detected": 34,
+       "recall": 0.02864363942712721
+      },
+      "other": {
+       "gold": 211,
+       "detected": 5,
+       "recall": 0.023696682464454975
+      }
+     }
+    }
+   }
+  },
+  "GitHub typos (technical writing)": {
+   "size": {
+    "essays": 2000,
+    "sentences_approx": 2673,
+    "words": 29522,
+    "gold_edits": 2000,
+    "gold_detection_only": 0,
+    "clean_examples": 0,
+    "lt_language": "en-US",
+    "source": "data/github_typo_sample.jsonl (HF mirror, heuristic filter)"
+   },
+   "engines": {
+    "local": {
+     "docs_evaluated": 2000,
+     "detection": {
+      "precision": 0.6114285714285714,
+      "recall": 0.0535,
+      "f05": 0.19814814814814813,
+      "tp_pred": 107,
+      "n_pred": 175,
+      "tp_gold": 107,
+      "n_gold": 2000
+     },
+     "correction": {
+      "precision": 0.5771428571428572,
+      "recall": 0.0505,
+      "f05": 0.18703703703703708,
+      "tp_pred": 101,
+      "n_pred": 175,
+      "tp_gold": 101,
+      "n_gold": 2000
+     },
+     "false_alarms": {
+      "count": 48,
+      "words": 29545,
+      "per_1k_words": 1.624640379082755,
+      "by_rule": {
+       "PM_DOUBLE_PUNCT": 12,
+       "PM_MISSING_SPACE": 7,
+       "PM_SENTENCE_CAPITAL": 7,
+       "PM_SPELLING": 6,
+       "PM_SPACE_BEFORE_PUNCT": 6,
+       "PM_REPEATED_WORD": 5,
+       "PM_A_AN": 3,
+       "PM_I_LOWER": 1,
+       "PM_COULD_OF": 1
+      }
+     },
+     "recall_by_category": {
+      "spelling": {
+       "gold": 1098,
+       "detected": 61,
+       "recall": 0.05555555555555555
+      },
+      "punctuation": {
+       "gold": 182,
+       "detected": 8,
+       "recall": 0.04395604395604396
+      },
+      "capitalization/whitespace": {
+       "gold": 122,
+       "detected": 8,
+       "recall": 0.06557377049180328
+      },
+      "grammar/word choice": {
+       "gold": 569,
+       "detected": 29,
+       "recall": 0.050966608084358524
+      },
+      "missing/extra word": {
+       "gold": 29,
+       "detected": 1,
+       "recall": 0.034482758620689655
+      },
+      "other": {
+       "gold": 0,
+       "detected": 0,
+       "recall": null
+      }
+     }
+    }
+   }
+  },
+  "Scenario: academic": {
+   "size": {
+    "essays": 40,
+    "sentences_approx": 40,
+    "words": 492,
+    "gold_edits": 30,
+    "gold_detection_only": 0,
+    "clean_examples": 12,
+    "lt_language": "en-US",
+    "source": "scenarios/academic.jsonl"
+   },
+   "engines": {
+    "local": {
+     "docs_evaluated": 40,
+     "detection": {
+      "precision": 1.0,
+      "recall": 0.36666666666666664,
+      "f05": 0.7432432432432432,
+      "tp_pred": 11,
+      "n_pred": 11,
+      "tp_gold": 11,
+      "n_gold": 30
+     },
+     "correction": {
+      "precision": 1.0,
+      "recall": 0.36666666666666664,
+      "f05": 0.7432432432432432,
+      "tp_pred": 11,
+      "n_pred": 11,
+      "tp_gold": 11,
+      "n_gold": 30
+     },
+     "false_alarms": {
+      "count": 0,
+      "words": 488,
+      "per_1k_words": 0.0,
+      "by_rule": {}
+     },
+     "recall_by_category": {
+      "spelling": {
+       "gold": 11,
+       "detected": 4,
+       "recall": 0.36363636363636365
+      },
+      "punctuation": {
+       "gold": 2,
+       "detected": 0,
+       "recall": 0.0
+      },
+      "capitalization/whitespace": {
+       "gold": 3,
+       "detected": 2,
+       "recall": 0.6666666666666666
+      },
+      "grammar/word choice": {
+       "gold": 12,
+       "detected": 3,
+       "recall": 0.25
+      },
+      "missing/extra word": {
+       "gold": 2,
+       "detected": 2,
+       "recall": 1.0
+      },
+      "other": {
+       "gold": 0,
+       "detected": 0,
+       "recall": null
+      }
+     }
+    }
+   }
+  },
+  "Scenario: business": {
+   "size": {
+    "essays": 40,
+    "sentences_approx": 48,
+    "words": 494,
+    "gold_edits": 30,
+    "gold_detection_only": 0,
+    "clean_examples": 12,
+    "lt_language": "en-US",
+    "source": "scenarios/business.jsonl"
+   },
+   "engines": {
+    "local": {
+     "docs_evaluated": 40,
+     "detection": {
+      "precision": 1.0,
+      "recall": 0.3333333333333333,
+      "f05": 0.7142857142857143,
+      "tp_pred": 10,
+      "n_pred": 10,
+      "tp_gold": 10,
+      "n_gold": 30
+     },
+     "correction": {
+      "precision": 1.0,
+      "recall": 0.3333333333333333,
+      "f05": 0.7142857142857143,
+      "tp_pred": 10,
+      "n_pred": 10,
+      "tp_gold": 10,
+      "n_gold": 30
+     },
+     "false_alarms": {
+      "count": 0,
+      "words": 491,
+      "per_1k_words": 0.0,
+      "by_rule": {}
+     },
+     "recall_by_category": {
+      "spelling": {
+       "gold": 8,
+       "detected": 4,
+       "recall": 0.5
+      },
+      "punctuation": {
+       "gold": 3,
+       "detected": 0,
+       "recall": 0.0
+      },
+      "capitalization/whitespace": {
+       "gold": 2,
+       "detected": 1,
+       "recall": 0.5
+      },
+      "grammar/word choice": {
+       "gold": 15,
+       "detected": 3,
+       "recall": 0.2
+      },
+      "missing/extra word": {
+       "gold": 2,
+       "detected": 2,
+       "recall": 1.0
+      },
+      "other": {
+       "gold": 0,
+       "detected": 0,
+       "recall": null
+      }
+     }
+    }
+   }
+  },
+  "Scenario: chat": {
+   "size": {
+    "essays": 40,
+    "sentences_approx": 42,
+    "words": 306,
+    "gold_edits": 28,
+    "gold_detection_only": 0,
+    "clean_examples": 12,
+    "lt_language": "en-US",
+    "source": "scenarios/chat.jsonl"
+   },
+   "engines": {
+    "local": {
+     "docs_evaluated": 40,
+     "detection": {
+      "precision": 0.8571428571428571,
+      "recall": 0.42857142857142855,
+      "f05": 0.7142857142857143,
+      "tp_pred": 12,
+      "n_pred": 14,
+      "tp_gold": 12,
+      "n_gold": 28
+     },
+     "correction": {
+      "precision": 0.7857142857142857,
+      "recall": 0.39285714285714285,
+      "f05": 0.6547619047619047,
+      "tp_pred": 11,
+      "n_pred": 14,
+      "tp_gold": 11,
+      "n_gold": 28
+     },
+     "false_alarms": {
+      "count": 2,
+      "words": 305,
+      "per_1k_words": 6.557377049180328,
+      "by_rule": {
+       "PM_SENTENCE_CAPITAL": 2
+      }
+     },
+     "recall_by_category": {
+      "spelling": {
+       "gold": 9,
+       "detected": 3,
+       "recall": 0.3333333333333333
+      },
+      "punctuation": {
+       "gold": 4,
+       "detected": 2,
+       "recall": 0.5
+      },
+      "capitalization/whitespace": {
+       "gold": 1,
+       "detected": 1,
+       "recall": 1.0
+      },
+      "grammar/word choice": {
+       "gold": 12,
+       "detected": 4,
+       "recall": 0.3333333333333333
+      },
+      "missing/extra word": {
+       "gold": 2,
+       "detected": 2,
+       "recall": 1.0
+      },
+      "other": {
+       "gold": 0,
+       "detected": 0,
+       "recall": null
+      }
+     }
+    }
+   }
+  },
+  "Scenario: email": {
+   "size": {
+    "essays": 40,
+    "sentences_approx": 80,
+    "words": 668,
+    "gold_edits": 33,
+    "gold_detection_only": 0,
+    "clean_examples": 12,
+    "lt_language": "en-US",
+    "source": "scenarios/email.jsonl"
+   },
+   "engines": {
+    "local": {
+     "docs_evaluated": 40,
+     "detection": {
+      "precision": 1.0,
+      "recall": 0.48484848484848486,
+      "f05": 0.8247422680412371,
+      "tp_pred": 16,
+      "n_pred": 16,
+      "tp_gold": 16,
+      "n_gold": 33
+     },
+     "correction": {
+      "precision": 1.0,
+      "recall": 0.48484848484848486,
+      "f05": 0.8247422680412371,
+      "tp_pred": 16,
+      "n_pred": 16,
+      "tp_gold": 16,
+      "n_gold": 33
+     },
+     "false_alarms": {
+      "count": 0,
+      "words": 665,
+      "per_1k_words": 0.0,
+      "by_rule": {}
+     },
+     "recall_by_category": {
+      "spelling": {
+       "gold": 9,
+       "detected": 5,
+       "recall": 0.5555555555555556
+      },
+      "punctuation": {
+       "gold": 6,
+       "detected": 1,
+       "recall": 0.16666666666666666
+      },
+      "capitalization/whitespace": {
+       "gold": 4,
+       "detected": 4,
+       "recall": 1.0
+      },
+      "grammar/word choice": {
+       "gold": 12,
+       "detected": 4,
+       "recall": 0.3333333333333333
+      },
+      "missing/extra word": {
+       "gold": 2,
+       "detected": 2,
+       "recall": 1.0
+      },
+      "other": {
+       "gold": 0,
+       "detected": 0,
+       "recall": null
+      }
+     }
+    }
+   }
+  },
+  "Scenario: social": {
+   "size": {
+    "essays": 40,
+    "sentences_approx": 66,
+    "words": 456,
+    "gold_edits": 29,
+    "gold_detection_only": 0,
+    "clean_examples": 12,
+    "lt_language": "en-US",
+    "source": "scenarios/social.jsonl"
+   },
+   "engines": {
+    "local": {
+     "docs_evaluated": 40,
+     "detection": {
+      "precision": 1.0,
+      "recall": 0.3103448275862069,
+      "f05": 0.6923076923076924,
+      "tp_pred": 9,
+      "n_pred": 9,
+      "tp_gold": 9,
+      "n_gold": 29
+     },
+     "correction": {
+      "precision": 1.0,
+      "recall": 0.3103448275862069,
+      "f05": 0.6923076923076924,
+      "tp_pred": 9,
+      "n_pred": 9,
+      "tp_gold": 9,
+      "n_gold": 29
+     },
+     "false_alarms": {
+      "count": 0,
+      "words": 453,
+      "per_1k_words": 0.0,
+      "by_rule": {}
+     },
+     "recall_by_category": {
+      "spelling": {
+       "gold": 9,
+       "detected": 3,
+       "recall": 0.3333333333333333
+      },
+      "punctuation": {
+       "gold": 5,
+       "detected": 0,
+       "recall": 0.0
+      },
+      "capitalization/whitespace": {
+       "gold": 2,
+       "detected": 2,
+       "recall": 1.0
+      },
+      "grammar/word choice": {
+       "gold": 11,
+       "detected": 2,
+       "recall": 0.18181818181818182
+      },
+      "missing/extra word": {
+       "gold": 2,
+       "detected": 2,
+       "recall": 1.0
+      },
+      "other": {
+       "gold": 0,
+       "detected": 0,
+       "recall": null
+      }
+     }
+    }
+   }
+  },
+  "Scenario: technical": {
+   "size": {
+    "essays": 40,
+    "sentences_approx": 48,
+    "words": 450,
+    "gold_edits": 30,
+    "gold_detection_only": 0,
+    "clean_examples": 12,
+    "lt_language": "en-US",
+    "source": "scenarios/technical.jsonl"
+   },
+   "engines": {
+    "local": {
+     "docs_evaluated": 40,
+     "detection": {
+      "precision": 1.0,
+      "recall": 0.3333333333333333,
+      "f05": 0.7142857142857143,
+      "tp_pred": 10,
+      "n_pred": 10,
+      "tp_gold": 10,
+      "n_gold": 30
+     },
+     "correction": {
+      "precision": 0.9,
+      "recall": 0.3,
+      "f05": 0.6428571428571428,
+      "tp_pred": 9,
+      "n_pred": 10,
+      "tp_gold": 9,
+      "n_gold": 30
+     },
+     "false_alarms": {
+      "count": 0,
+      "words": 449,
+      "per_1k_words": 0.0,
+      "by_rule": {}
+     },
+     "recall_by_category": {
+      "spelling": {
+       "gold": 9,
+       "detected": 2,
+       "recall": 0.2222222222222222
+      },
+      "punctuation": {
+       "gold": 3,
+       "detected": 0,
+       "recall": 0.0
+      },
+      "capitalization/whitespace": {
+       "gold": 3,
+       "detected": 3,
+       "recall": 1.0
+      },
+      "grammar/word choice": {
+       "gold": 13,
+       "detected": 3,
+       "recall": 0.23076923076923078
+      },
+      "missing/extra word": {
+       "gold": 2,
+       "detected": 2,
+       "recall": 1.0
+      },
+      "other": {
+       "gold": 0,
+       "detected": 0,
+       "recall": null
+      }
+     }
+    }
+   }
+  }
+ },
+ "speed": {
+  "local": {
+   "passes_ms": [
+    41.23187065124512,
+    39.723873138427734,
+    36.80419921875
+   ],
+   "words": 146533,
+   "ms_per_1k_words": 0.27109165265454016
+  }
+ },
+ "rules": {
+  "local": [
+   {
+    "rule": "PM_SPELLING",
+    "issues": 169,
+    "det_precision": 0.9704142011834319,
+    "cor_precision": 0.8452380952380952,
+    "clean_false_alarms": 6
+   },
+   {
+    "rule": "PM_SPACE_BEFORE_PUNCT",
+    "issues": 138,
+    "det_precision": 0.8478260869565217,
+    "cor_precision": 0.49264705882352944,
+    "clean_false_alarms": 62
+   },
+   {
+    "rule": "PM_SENTENCE_CAPITAL",
+    "issues": 136,
+    "det_precision": 0.7426470588235294,
+    "cor_precision": 0.6,
+    "clean_false_alarms": 30
+   },
+   {
+    "rule": "PM_MISSING_SPACE",
+    "issues": 135,
+    "det_precision": 0.9407407407407408,
+    "cor_precision": 0.5851851851851851,
+    "clean_false_alarms": 13
+   },
+   {
+    "rule": "PM_A_AN",
+    "issues": 58,
+    "det_precision": 0.896551724137931,
+    "cor_precision": 0.7586206896551724,
+    "clean_false_alarms": 6
+   },
+   {
+    "rule": "PM_I_LOWER",
+    "issues": 56,
+    "det_precision": 0.9642857142857143,
+    "cor_precision": 0.8035714285714286,
+    "clean_false_alarms": 2
+   },
+   {
+    "rule": "PM_REPEATED_WORD",
+    "issues": 34,
+    "det_precision": 0.5294117647058824,
+    "cor_precision": 0.47058823529411764,
+    "clean_false_alarms": 12
+   },
+   {
+    "rule": "PM_DOUBLE_SPACE",
+    "issues": 25,
+    "det_precision": 0.0,
+    "cor_precision": 0.0,
+    "clean_false_alarms": 0
+   },
+   {
+    "rule": "PM_DOUBLE_PUNCT",
+    "issues": 20,
+    "det_precision": 0.4,
+    "cor_precision": 0.05,
+    "clean_false_alarms": 17
+   },
+   {
+    "rule": "PM_THEN_THAN",
+    "issues": 10,
+    "det_precision": 0.9,
+    "cor_precision": 0.9,
+    "clean_false_alarms": 1
+   },
+   {
+    "rule": "PM_COULD_OF",
+    "issues": 6,
+    "det_precision": 0.8333333333333334,
+    "cor_precision": 0.8333333333333334,
+    "clean_false_alarms": 1
+   },
+   {
+    "rule": "PM_ITS_OWN",
+    "issues": 3,
+    "det_precision": 1.0,
+    "cor_precision": 1.0,
+    "clean_false_alarms": 0
+   },
+   {
+    "rule": "PM_AFFECT_EFFECT",
+    "issues": 1,
+    "det_precision": 1.0,
+    "cor_precision": 1.0,
+    "clean_false_alarms": 0
+   },
+   {
+    "rule": "PM_ITS_IS",
+    "issues": 1,
+    "det_precision": 1.0,
+    "cor_precision": 1.0,
+    "clean_false_alarms": 0
+   },
+   {
+    "rule": "PM_YOUR_YOURE",
+    "issues": 1,
+    "det_precision": 1.0,
+    "cor_precision": 1.0,
+    "clean_false_alarms": 0
+   }
+  ],
+  "languagetool_top_false_alarms": [],
+  "languagetool_all": []
+ },
+ "examples": {
+  "local": {
+   "misses": [
+    {
+     "doc": "1-53411",
+     "category": "punctuation",
+     "gold": ",",
+     "context": "…e experience I have gained and[[]] what is more It would provide…",
+     "dataset": "W&I B (intermediate) dev"
+    },
+    {
+     "doc": "1-340297",
+     "category": "grammar/word choice",
+     "gold": "live",
+     "context": "…l-Shamoun. I am 20 years old, [[living]] in Port-Said, Egypt. I am a s…",
+     "dataset": "W&I B (intermediate) dev"
+    },
+    {
+     "doc": "TE23*0100*2001*01",
+     "category": "grammar/word choice",
+     "gold": "local",
+     "context": "…st you to take a visit to the [[locall]] museum and the ruin's Castle.…",
+     "dataset": "FCE test"
+    },
+    {
+     "doc": "1-146492",
+     "category": "grammar/word choice",
+     "gold": "doing a",
+     "context": "… time spending in writing and [[did]] good job he went to give his …",
+     "dataset": "W&I A (beginner) dev"
+    },
+    {
+     "doc": "1-62573",
+     "category": "grammar/word choice",
+     "gold": "everywhere",
+     "context": "The advertising is [[everysite]]. There are adds in TV, radio,…",
+     "dataset": "W&I B (intermediate) dev"
+    },
+    {
+     "doc": "TE35*0100*2001*01",
+     "category": "grammar/word choice",
+     "gold": "is",
+     "context": "…y happens! Well, unless there [[wasn't]] anything wrong with the power…",
+     "dataset": "FCE test"
+    },
+    {
+     "doc": "TE41*0100*2001*01",
+     "category": "missing/extra word",
+     "gold": "",
+     "context": "… the TV is, that they telling [[about]] interesting reports, for inst…",
+     "dataset": "FCE test"
+    },
+    {
+     "doc": "TE89*0100*2001*01",
+     "category": "grammar/word choice",
+     "gold": "and",
+     "context": "… It is called Penrhyh Castle, [[as]] the building will tell you al…",
+     "dataset": "FCE test"
+    },
+    {
+     "doc": "1-53411",
+     "category": "missing/extra word",
+     "gold": "",
+     "context": "…rsity. I managed to succeeded [[in]] many competitions in the coun…",
+     "dataset": "W&I B (intermediate) dev"
+    },
+    {
+     "doc": "1-99369",
+     "category": "missing/extra word",
+     "gold": "",
+     "context": "…st Friday,Michael and I was in[[ the]] school playing happily with e…",
+     "dataset": "W&I B (intermediate) dev"
+    },
+    {
+     "doc": "TE2*0100*2001*01",
+     "category": "punctuation",
+     "gold": "",
+     "context": "…one, who has a special illness[[,]] gets operations by a foreign …",
+     "dataset": "FCE test"
+    },
+    {
+     "doc": "1-22881",
+     "category": "grammar/word choice",
+     "gold": "pleasant",
+     "context": "…forecast for next month looks [[pleasantly]] as it is usual at this time o…",
+     "dataset": "W&I B (intermediate) dev"
+    },
+    {
+     "doc": "TE25*0100*2001*01",
+     "category": "grammar/word choice",
+     "gold": "husbands",
+     "context": "…ost of old woman have not her [[husband]] anymore. ⏎  ⏎ Television is a goo…",
+     "dataset": "FCE test"
+    },
+    {
+     "doc": "TE93*0100*2001*01",
+     "category": "grammar/word choice",
+     "gold": "number 50 bus",
+     "context": "…nference you have to take the [[bus number 50]], that stop near the hotel and…",
+     "dataset": "FCE test"
+    },
+    {
+     "doc": "row248901",
+     "category": "spelling",
+     "gold": "publicly",
+     "context": "List all [[publicely]] visible comments for thread `…",
+     "dataset": "GitHub typos (technical writing)"
+    }
+   ],
+   "false_alarms": [
+    {
+     "doc": "row203681",
+     "rule": "PM_SENTENCE_CAPITAL",
+     "suggestion": "Error",
+     "context": "!!! [[error]] TS5074: Option '--incremental…",
+     "dataset": "GitHub typos (technical writing)"
+    },
+    {
+     "doc": "row256404",
+     "rule": "PM_SPELLING",
+     "suggestion": "separately",
+     "context": "If you run each setup step [[seperately]], they must be performed in th…",
+     "dataset": "GitHub typos (technical writing)"
+    },
+    {
+     "doc": "row260842",
+     "rule": "PM_SPELLING",
+     "suggestion": null,
+     "context": "…tion also takes the limits as [[constructor]] arguments.",
+     "dataset": "GitHub typos (technical writing)"
+    },
+    {
+     "doc": "row260833",
+     "rule": "PM_SPACE_BEFORE_PUNCT",
+     "suggestion": ":",
+     "context": "…criteria to decide if it's URL[[ :]]",
+     "dataset": "GitHub typos (technical writing)"
+    },
+    {
+     "doc": "1-302728",
+     "rule": "PM_REPEATED_WORD",
+     "suggestion": "",
+     "context": "Dear Sergio García[[ A]], ⏎ My name is Guillermo Sedillo…",
+     "dataset": "W&I B (intermediate) dev"
+    },
+    {
+     "doc": "row169578",
+     "rule": "PM_MISSING_SPACE",
+     "suggestion": ", ",
+     "context": "typeof b // b is not declared[[,]]but it still can be displayed …",
+     "dataset": "GitHub typos (technical writing)"
+    },
+    {
+     "doc": "row119051",
+     "rule": "PM_MISSING_SPACE",
+     "suggestion": ", ",
+     "context": "Death Stench,en[[,]]LR,,Death Stench Brain,Death S…",
+     "dataset": "GitHub typos (technical writing)"
+    },
+    {
+     "doc": "1-1688",
+     "rule": "PM_REPEATED_WORD",
+     "suggestion": "",
+     "context": "…, only with more money in bank[[ bank]] accounts ⏎  ⏎ So, as you can see,…",
+     "dataset": "W&I B (intermediate) dev"
+    },
+    {
+     "doc": "row119051",
+     "rule": "PM_MISSING_SPACE",
+     "suggestion": ", ",
+     "context": "…tench Grip,Death Stench Bowels[[,]]Death Stench Heel,",
+     "dataset": "GitHub typos (technical writing)"
+    },
+    {
+     "doc": "row104014",
+     "rule": "PM_SPELLING",
+     "suggestion": null,
+     "context": "…y to replace two methods: the [[constructor]] and `Next`.",
+     "dataset": "GitHub typos (technical writing)"
+    },
+    {
+     "doc": "1-334479",
+     "rule": "PM_SPACE_BEFORE_PUNCT",
+     "suggestion": ",",
+     "context": "…nts of my village, they try to[[ ,]] so that our village is clean …",
+     "dataset": "W&I A (beginner) dev"
+    },
+    {
+     "doc": "TE59*0100*2001*01",
+     "rule": "PM_SPACE_BEFORE_PUNCT",
+     "suggestion": ".",
+     "context": "… can contact Alexia on 0033***[[ .]] ⏎  ⏎ I look forward to hearing fr…",
+     "dataset": "FCE test"
+    },
+    {
+     "doc": "TE7*0100*2001*01",
+     "rule": "PM_SENTENCE_CAPITAL",
+     "suggestion": "B",
+     "context": "…00000 original art pictures. ⏎  ⏎ [[b]]) The building was built in 19…",
+     "dataset": "FCE test"
+    },
+    {
+     "doc": "row76161",
+     "rule": "PM_DOUBLE_PUNCT",
+     "suggestion": ":",
+     "context": "…e incremented and decremented [[::]]",
+     "dataset": "GitHub typos (technical writing)"
+    },
+    {
+     "doc": "1-88588",
+     "rule": "PM_SPACE_BEFORE_PUNCT",
+     "suggestion": ".",
+     "context": "… do not hesitate to contact me[[ .]] I enclose my curriculum vitae…",
+     "dataset": "W&I B (intermediate) dev"
+    }
+   ]
+  },
+  "languagetool": {
+   "misses": [],
+   "false_alarms": []
+  }
+ },
+ "pooled": {
+  "recall_by_category": {
+   "spelling": {
+    "gold": 2271,
+    "local": 0.059445178335535004,
+    "local_gold": 2271,
+    "languagetool": null,
+    "languagetool_gold": 0
+   },
+   "punctuation": {
+    "gold": 2355,
+    "local": 0.031422505307855626,
+    "local_gold": 2355,
+    "languagetool": null,
+    "languagetool_gold": 0
+   },
+   "capitalization/whitespace": {
+    "gold": 1003,
+    "local": 0.29910269192422734,
+    "local_gold": 1003,
+    "languagetool": null,
+    "languagetool_gold": 0
+   },
+   "grammar/word choice": {
+    "gold": 6119,
+    "local": 0.01650596502696519,
+    "local_gold": 6119,
+    "languagetool": null,
+    "languagetool_gold": 0
+   },
+   "missing/extra word": {
+    "gold": 2800,
+    "local": 0.022857142857142857,
+    "local_gold": 2800,
+    "languagetool": null,
+    "languagetool_gold": 0
+   },
+   "other": {
+    "gold": 382,
+    "local": 0.013089005235602094,
+    "local_gold": 382,
+    "languagetool": null,
+    "languagetool_gold": 0
+   }
+  }
+ }
+}

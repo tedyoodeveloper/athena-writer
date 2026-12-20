@@ -1,0 +1,82 @@
+/*
+ * Athena Writer: shared look for the extension's own pages (settings, popup,
+ * Notes). Ink on paper, hairlines instead of boxes, one warm accent (bronze)
+ * for "on", focus and the Knowledge Base. The in-page overlay keeps its own
+ * copy of these values in src/content/ui.js because it lives in a shadow root.
+ */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #0f1116);
+  --panel: light-dark(#f4f5f7, #151922);
+  --raise: light-dark(#ffffff, #1a1e28);
+  --hover: light-dark(#eef0f3, #202532);
+  --ink: light-dark(#131722, #eceef3);
+  --ink2: light-dark(#4a5163, #b9bfcc);
+  --soft: light-dark(#717889, #8d94a5);
+  --line: light-dark(#e6e8ec, #252a36);
+  --line2: light-dark(#cdd1d9, #3a4150);
+  --bronze: light-dark(#9a6516, #e0b062);
+  --bronze-bg: light-dark(#f7efe0, #2a2215);
+  --red: light-dark(#c8371f, #ff7767);
+  --blue: light-dark(#2b59c3, #86a8ff);
+  --ok: light-dark(#1f7a4d, #5fd19a);
+  --snack: light-dark(#131722, #eceef3);
+  --snack-ink: light-dark(#ffffff, #131722);
+  --snack-act: light-dark(#e7be7a, #8a5a12);
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --r: 6px;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 2px; }
+a:hover { text-decoration-color: var(--bronze); }
+:focus-visible { outline: 2px solid var(--bronze); outline-offset: 1px; border-radius: 4px; }
+::selection { background: var(--bronze-bg); }
+
+/* The wordmark: the icon and the name set in the serif. */
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
+.brand img { flex: none; border-radius: 22%; }
+.brand b { display: block; font: 600 17px/1.15 var(--serif); letter-spacing: -.005em; }
+.brand small { display: block; color: var(--soft); font-size: 12px; }
+
+/* Buttons: ink for the one main action, outlined for the rest. */
+button { font: 500 13px/1 var(--sans); height: 32px; padding: 0 14px; border: 1px solid var(--ink); border-radius: var(--r);
+  background: var(--ink); color: var(--bg); cursor: pointer; white-space: nowrap; }
+button:hover { opacity: .86; }
+button:disabled { opacity: .4; cursor: default; }
+button.secondary { background: var(--raise); color: var(--ink); border-color: var(--line2); }
+button.secondary:hover { background: var(--hover); opacity: 1; }
+button.ghost { background: none; color: var(--ink2); border-color: transparent; padding: 0 8px; }
+button.ghost:hover { background: var(--hover); color: var(--ink); opacity: 1; }
+button.danger { background: var(--raise); color: var(--red); border-color: var(--line2); }
+button.danger:hover { background: color-mix(in srgb, var(--red) 8%, var(--raise)); opacity: 1; }
+button.small { height: 26px; padding: 0 9px; font-size: 12px; }
+
+input[type=url], input[type=text], input[type=password], input[type=search], select, textarea {
+  width: 100%; padding: 7px 10px; border: 1px solid var(--line2); border-radius: var(--r);
+  background: var(--raise); color: inherit; font: inherit; }
+input::placeholder, textarea::placeholder { color: var(--soft); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--bronze); outline-offset: -1px; border-radius: var(--r); }
+input[type=radio], input[type=checkbox] { accent-color: var(--ink); }
+
+.switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 32px; height: 18px; margin: 0;
+  border-radius: 999px; background: var(--line2); cursor: pointer; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.switch:checked { background: var(--bronze); }
+.switch:checked::after { transform: translateX(14px); }
+.switch:focus-visible { outline-offset: 2px; border-radius: 999px; }
+
+kbd { font: 500 11px/1.5 var(--sans); padding: 0 5px; color: var(--ink2); background: var(--panel);
+  border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 4px; }
+code { font: 12px var(--mono); background: var(--panel); padding: 1px 5px; border-radius: 4px; }
+
+.snack { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center;
+  padding: 8px 14px; border-radius: 7px; background: var(--snack); color: var(--snack-ink); font-size: 13px;
+  box-shadow: 0 10px 24px -10px rgba(19,23,34,.5); width: max-content; max-width: calc(100vw - 24px); }
+.snack button { height: auto; padding: 0; border: 0; background: none; color: var(--snack-act); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }

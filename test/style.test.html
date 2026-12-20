@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Athena Writer writing preference tests</title>
+  <style>body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; } .pass { color: #2a9d5c; } .fail { color: #e5484d; font-weight: 600; } pre { margin: 0 0 6px; white-space: pre-wrap; }</style>
+</head>
+<body>
+  <h1>Writing preference tests</h1>
+  <p id="summary">running…</p>
+  <div id="log"></div>
+  <script src="../src/shared/settings.js"></script>
+  <script src="../src/shared/style.js"></script>
+  <script>
+    const PM = AthenaWriter;
+    const D = PM._style.DETECTORS;
+    const log = document.getElementById('log');
+    let pass = 0;
+    let total = 0;
+    function check(name, ok, detail) {
+      total++;
+      if (ok) pass++;
+      const line = document.createElement('pre');
+      line.className = ok ? 'pass' : 'fail';
+      line.textContent = (ok ? 'PASS ' : 'FAIL ') + name + (ok || detail === undefined ? '' : '\n     got ' + JSON.stringify(detail));
+      log.append(line);
+    }
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    function run(id, text, value = true, formality = 'business') {
+      return D[id](text, value, { formality }) || [];
+    }
+    const show = (text, list) => list.map((i) => ({ span: text.substr(i.offset, i.length), reps: i.replacements, sure: i.sure, heuristic: i.heuristic }));
+    // Exactly one issue, with this span and these replacements (and these flags, if given).
+    function pos(id, text, span, reps, value = true, flags = {}, formality = 'business') {
+      const got = run(id, text, value, formality);
+      const ok = got.length === 1 && text.substr(got[0].offset, got[0].length) === span && same(got[0].replacements, reps) &&
+        typeof got[0].message === 'string' && got[0].message.length > 0 &&
+        Object.keys(flags).every((k) => got[0][k] === flags[k]);
+      check(`${id}${value === true ? '' : '=' + value}: ${JSON.stringify(text)} -> ${JSON.stringify(span)} => ${JSON.stringify(reps)}`, ok, show(text, got));
+      return got[0];
+    }
+    // These spans, in order.
+    function many(id, text, spans, value = true, formality = 'business') {
+      const got = run(id, text, value, formality);
+      check(`${id}${value === true ? '' : '=' + value}: ${JSON.stringify(text)} -> ${JSON.stringify(spans)}`,
+        same(got.map((i) => text.substr(i.offset, i.length)), spans), show(text, got));
+    }
+    function neg(id, text, value = true, formality = 'business') {
+      const got = run(id, text, value, formality);
+      check(`${id}${value === true ? '' : '=' + value}: quiet on ${JSON.stringify(text)}`, got.length === 0, show(text, got));
+    }
+
+    try {
+      // ---------------------------------------------------------------- passive
+      pos('passive', 'The report was written by the team.', 'was written', [], true, { heuristic: true });
+      pos('passive', 'The budget is approved by finance every quarter.', 'is approved', []);
+      pos('passive', 'These files were carefully reviewed by Sam.', 'were carefully reviewed', []);
+      pos('passive', 'The bug was found last week by a customer.', 'was found', []);
+      pos('passive', "The invoice wasn't paid by the client.", "wasn't paid", []);
+      pos('passive', 'I was surprised by the result.', 'was surprised', []);
+      pos('passive', 'Was the contract signed? It was signed by both parties.', 'was signed', []);
+      for (const s of ['The office is located by the river.', 'We are based in Denver.', 'The report is needed by Friday.',
+        'It was done by noon.', 'The team wrote the report.', 'She is interested in the role.',
+        'The package was sent by email.', 'Prices were up by 5 percent.', 'He was indeed by far the best.',
+        'The file is used by many teams.', 'It was finished by 5 p.m.', 'Sales are expected to rise.',
+        'The kids were tired by the evening.', 'The teams will be fully integrated by the end of Q2.',
+        'Prices were cut by a wide margin.', 'It was approved by next week.', 'Is it ready by then?', 'Use `was written by` in code.']) neg('passive', s);
+
+      // ---------------------------------------------------------------- longSentences
+      const long41 = 'When we met with the regional team last Tuesday afternoon we agreed that the new onboarding process should be rolled out to every office before the end of the quarter so that new hires get the same experience everywhere they join.';
+      const l1 = pos('longSentences', long41, 'When we met with', [], true, { heuristic: true });
+      check('longSentences: message gives the word count', l1 && /41 words/.test(l1.message), l1 && l1.message);
+      pos('longSentences', 'Thanks for the note. ' + long41 + ' Talk soon.', 'When we met with', []);
+      const words35 = long41.split(' ').slice(0, 35).join(' ') + '.';
+      neg('longSentences', words35);
+      neg('longSentences', 'This is a short sentence. ' + 'This one is also fairly short and to the point. '.repeat(6));
+      neg('longSentences', long41.split(' ').slice(0, 30).join(' ') + ' https://example.com/a https://example.com/b https://example.com/c https://example.com/d https://example.com/e https://example.com/f.');
+      neg('longSentences', long41.split(' ').slice(0, 20).join(' ') + '\n' + long41.split(' ').slice(20).join(' '));
+
+      // ---------------------------------------------------------------- slang
+      pos('slang', "I'm gonna send it today.", 'gonna', ['going to']);
+      pos('slang', 'Gonna be late.', 'Gonna', ['Going to']);
+      pos('slang', 'We kinda need this.', 'kinda', ['kind of']);
+      pos('slang', 'I dunno yet.', 'dunno', ["don't know"]);
+      pos('slang', "I've gotta leave.", 'gotta', ['got to']);
+      pos('slang', 'I gotta leave.', 'gotta', ['have to']);
+      pos('slang', 'Sam gotta leave.', 'gotta', ['have to'], true, { sure: false });
+      pos('slang', 'Thx for the update.', 'Thx', ['Thanks']);
+      pos('slang', 'THX for the update.', 'THX', ['Thanks']);
+      pos('slang', 'Great news BTW we shipped.', 'BTW', ['by the way']);
+      pos('slang', 'lol that was fast.', 'lol', []);
+      pos('slang', 'Can u send it?', 'u', ['you'], true, { sure: false });
+      pos('slang', "It ain't ready.", "ain't", ['is not'], true, { sure: false });
+      pos('slang', "I ain't sure.", "ain't", ['am not'], true, { sure: false });
+      pos('slang', "We left 'cause it rained.", "'cause", ['because']);
+      pos('slang', "Y'all did great.", "Y'all", ['You all']);
+      pos('slang', 'Pls send the file.', 'Pls', ['Please']);
+      pos('slang', 'We drove thru the night.', 'thru', ['through']);
+      for (const s of ['I am going to send it.', 'The thru-hole part fits.', 'Rename the `gonna` variable.',
+        'See https://example.com/gonna-page for details.', 'Email gonna@example.com today.', 'The U.S. team agreed.',
+        'Section U of the form.', 'Open tho.pdf now.', 'Ask Thomas or Tom.', 'Because it rained.', 'I want to go.',
+        'Thanks for the update.', 'u', 'The value of u is 3.', 'Set u to 5.']) neg('slang', s);
+      pos('slang', 'Thank u so much.', 'u', ['you'], true, { sure: false });
+
+      // ---------------------------------------------------------------- splitInfinitives
+      pos('splitInfinitives', 'We need to quickly review the draft.', 'quickly review', ['review quickly'], true, { sure: false });
+      pos('splitInfinitives', 'To boldly go where no one has gone.', 'boldly go', ['go boldly']);
+      pos('splitInfinitives', 'I want to really understand it.', 'really understand', [], true, { sure: false });
+      pos('splitInfinitives', 'Remember to carefully check the totals.', 'carefully check', ['check carefully']);
+      pos('splitInfinitives', 'We plan to fully commit.', 'fully commit', ['commit fully']);
+      pos('splitInfinitives', 'Make sure to properly document every change.', 'properly document', ['document properly']);
+      for (const s of ['I want to apply today.', 'Reply to only the team.', 'Next to newly hired staff.',
+        'Access to highly sensitive data.', 'Welcome to fully remote work.', 'Moving to early access.',
+        'Talk to family members.', 'Thanks to really good feedback.', 'Due to rapidly changing markets.',
+        'We need to quickly.', 'He went to Italy.', 'Go to the store.', 'Send it to weekly meetings.',
+        'Compared to slightly better results.', 'Talk to friendly staff.', 'Ship to daily users.',
+        'Jump to completely different topics.']) neg('splitInfinitives', s);
+
+      // ---------------------------------------------------------------- conjunctionStart (academic)
+      const A = 'academic';
+      pos('conjunctionStart', 'The data were limited. But the trend is clear.', 'But the', ['The'], true, { sure: false }, A);
+      pos('conjunctionStart', 'And, we found more.', 'And, we', ['We'], true, {}, A);
+      pos('conjunctionStart', 'It failed. So we tried again.', 'So we', ['We'], true, {}, A);
+      pos('conjunctionStart', 'Results varied.\nYet, the mean held.', 'Yet, the', ['The'], true, {}, A);
+      pos('conjunctionStart', 'Is it valid? Or is it noise?', 'Or is', ['Is'], true, {}, A);
+      for (const s of ['So far the results hold.', 'It rained. So that was that.', 'Or else we stop.', 'Use and/or here.',
+        'Yet another test.', 'So many people came.', 'Salt and pepper. Andrew came.', 'We stayed, but it rained.',
+        'Bread and butter.', 'See Fig. And the next one.', 'Yet is a word.']) neg('conjunctionStart', s, true, A);
+
+      // ---------------------------------------------------------------- inclusive
+      pos('inclusive', 'Ask the chairman.', 'chairman', ['chair', 'chairperson']);
+      pos('inclusive', 'Chairman Lee spoke.', 'Chairman', ['Chair', 'Chairperson']);
+      pos('inclusive', 'We lack the manpower.', 'manpower', ['workforce', 'staff']);
+      pos('inclusive', 'Add it to the whitelist.', 'whitelist', ['allowlist']);
+      pos('inclusive', 'The IP was blacklisted.', 'blacklisted', ['blocklisted', 'denylisted']);
+      pos('inclusive', 'Hi guys, quick update.', 'guys', ['everyone', 'all']);
+      pos('inclusive', 'Thank you guys so much.', 'guys', ['all']);
+      pos('inclusive', 'Programs for the elderly.', 'the elderly', ['older people']);
+      pos('inclusive', 'The elderly are at risk.', 'The elderly', ['Older people']);
+      pos('inclusive', 'She is wheelchair-bound.', 'is wheelchair-bound', ['uses a wheelchair']);
+      pos('inclusive', 'Run a sanity check first.', 'sanity check', ['quick check', 'confidence check']);
+      pos('inclusive', 'It took 40 man-hours.', 'man-hours', ['person-hours', 'work hours']);
+      pos('inclusive', 'It is a freshman seminar.', 'freshman', ['first-year']);
+      pos('inclusive', 'She is a freshman.', 'freshman', ['first-year student']);
+      pos('inclusive', 'The congressman voted.', 'congressman', ['member of Congress']);
+      pos('inclusive', 'Use a master/slave setup.', 'master/slave', ['primary/replica']);
+      pos('inclusive', 'An unmanned drone.', 'unmanned', ['uncrewed']);
+      for (const s of ['The disabled button stays gray.', 'An elderly neighbor helped.', 'Open the manhole cover.',
+        'Ask Mr. Chairmanson.', 'Thanks, guys.', 'My mother tongue is Korean.', 'The guys from IT came.',
+        'The elderly care program grew.', 'Visit chairman.example.com today.', 'Set `whitelist = true` here.',
+        'Ask the chair.', 'The master branch is old.']) neg('inclusive', s);
+
+      // ---------------------------------------------------------------- abbreviations
+      pos('abbreviations', 'Ask the dept head.', 'dept', ['department']);
+      pos('abbreviations', 'Ask the Dept. of Labor.', 'Dept.', ['Department']);
+      pos('abbreviations', 'It costs approx. 5 dollars.', 'approx.', ['approximately']);
+      pos('abbreviations', 'Send it to the sales dept.', 'dept.', ['department.']);
+      pos('abbreviations', 'Send it to the sales dept. Then call me.', 'dept.', ['department.']);
+      pos('abbreviations', 'DEPT HEADS ONLY', 'DEPT', ['DEPARTMENT']);
+      pos('abbreviations', 'More info soon.', 'info', ['information'], true, { sure: false });
+      pos('abbreviations', 'Coffee w/ milk.', 'w/', ['with']);
+      pos('abbreviations', 'Tea w/o sugar.', 'w/o', ['without']);
+      pos('abbreviations', 'I left b/c of rain.', 'b/c', ['because']);
+      pos('abbreviations', 'See you b4 noon.', 'b4', ['before']);
+      pos('abbreviations', "The form is req'd.", "req'd.", ['required.']);
+      pos('abbreviations', 'It was 3 yrs ago.', 'yrs', ['years']);
+      pos('abbreviations', 'Our mtg is at 3.', 'mtg', ['meeting']);
+      pos('abbreviations', 'It took an hr or so.', 'hr', ['hour'], true, { sure: false });
+      pos('abbreviations', 'See you tmrw!', 'tmrw', ['tomorrow']);
+      for (const s of ['Email hr@example.com today.', 'Talk to HR today.', 'The MSG content.', 'Visit dept.example.com now.',
+        'Open info.txt first.', 'See e.g. the docs, i.e. this one.', 'Dr. Smith and Mr. Lee came.', 'Use `mgmt` in code.',
+        'The infor system.', 'The department agreed.', 'The b4x board.', 'Path src/dept/file.js is new.', 'Run mgmt2 now.',
+        'AVG scores rose.', 'TBD for now, etc.', 'Our B4 paper ran out.', 'Use the w/2 option.']) neg('abbreviations', s);
+
+      // ---------------------------------------------------------------- dialect
+      pos('dialect', 'I like the colour.', 'colour', ['color'], 'american');
+      pos('dialect', 'Colour matters.', 'Colour', ['Color'], 'american');
+      pos('dialect', 'We organised it.', 'organised', ['organized'], 'american');
+      pos('dialect', 'The theatre was full.', 'theatre', ['theater'], 'american');
+      pos('dialect', 'She travelled far.', 'travelled', ['traveled'], 'american');
+      pos('dialect', 'Our neighbours agree.', 'neighbours', ['neighbors'], 'american');
+      pos('dialect', 'A grey sky.', 'grey', ['gray'], 'american');
+      pos('dialect', 'COLOUR', 'COLOUR', ['COLOR'], 'american');
+      pos('dialect', 'My favourite one.', 'favourite', ['favorite'], 'american');
+      pos('dialect', 'I like the color.', 'color', ['colour'], 'british');
+      pos('dialect', 'We organized it.', 'organized', ['organised'], 'british');
+      pos('dialect', 'Go to the center.', 'center', ['centre'], 'british');
+      pos('dialect', 'I like the color.', 'color', ['colour'], 'canadian');
+      pos('dialect', 'Go to the center.', 'center', ['centre'], 'australian');
+      pos('dialect', 'We analyzed it.', 'analyzed', ['analysed'], 'british');
+      many('dialect', 'The colour of the centre is grey.', ['colour', 'centre', 'grey'], 'american');
+      neg('dialect', 'We organized it.', 'canadian');
+      neg('dialect', 'We organized it.', 'australian');
+      neg('dialect', 'Wrap it in aluminum foil.', 'canadian');
+      neg('dialect', 'Use good judgment.', 'british');
+      for (const s of ['The Labour Party won.', 'We visited the Centre Pompidou.', 'My color is blue.', 'Load colour.css first.',
+        'Visit https://colour.com today.', 'The analyses show growth.', 'He has a license.', 'The program ran.',
+        'It is a meter long.', 'Use `colour` as the key.', 'Ask Ms. Grey.']) neg('dialect', s, 'american');
+      neg('dialect', 'The colour of the centre.', 'british');
+
+      // ---------------------------------------------------------------- capSentences
+      pos('capSentences', 'hi Sam, how are you?', 'hi', ['Hi']);
+      pos('capSentences', 'I went home. then I slept.', 'then', ['Then']);
+      pos('capSentences', 'Done! next step.', 'next', ['Next']);
+      pos('capSentences', 'First line.\nsecond line starts here.', 'second', ['Second']);
+      pos('capSentences', 'Hi Sam,\nthanks for the update.', 'thanks', ['Thanks']);
+      pos('capSentences', 'Para one\n\nanother paragraph.', 'another', ['Another']);
+      pos('capSentences', 'Is it ready? i think so.', 'i', ['I']);
+      for (const s of ['See e.g. this case.', 'Mr. smith arrived.', 'Meet at 9 a.m. tomorrow.', 'Wait... maybe later.',
+        'Sales grew. iPhone is popular.', 'npm install worked.', 'Done. `npm test` passed.', 'Ok. example.com is down.',
+        'The list:\nbudget review', 'We need the slides,\nthe notes and the budget.', '“Ready?” he asked.',
+        'Item 1. apples', 'I like approx. ten.', 'Price is $3.50 today.', 'Ping @sam. thanks', 'Run git. git status shows it.',
+        'Done. eBay sold it.', 'See https://example.com. then', 'It is v2. next']) neg('capSentences', s);
+
+      // ---------------------------------------------------------------- capProper
+      pos('capProper', 'See you on monday.', 'monday', ['Monday']);
+      pos('capProper', 'Due in january.', 'january', ['January']);
+      pos('capProper', 'Is it may 5 or 6?', 'may', ['May']);
+      pos('capProper', 'She speaks english.', 'english', ['English']);
+      pos('capProper', 'Post it on linkedin.', 'linkedin', ['LinkedIn']);
+      pos('capProper', 'I flew to new york.', 'new york', ['New York']);
+      pos('capProper', 'We met at christmas.', 'christmas', ['Christmas']);
+      pos('capProper', 'It ships march 3.', 'march', ['March']);
+      for (const s of ['You may go.', 'We march on.', 'Visit linkedin.com/in/sam now.', 'Mail monday@example.com today.',
+        'Call `google()` now.', 'Just google it.', 'Fine china plates.', 'An august committee.', 'See you Monday.',
+        'He is a new yorker.', 'The French team won.', '#monday vibes']) neg('capProper', s);
+
+      // ---------------------------------------------------------------- greetingComma
+      pos('greetingComma', 'Hi everyone\n\nThere is a lot going on right now.', 'everyone', ['everyone,']);
+      pos('greetingComma', 'Hello Sam\nCan you send the file?', 'Sam', ['Sam,']);
+      pos('greetingComma', 'Dear Dr. Lee\n\nThank you for your note.', 'Lee', ['Lee,']);
+      pos('greetingComma', 'hi team \n\nquick update below.', 'team', ['team,']);
+      pos('greetingComma', 'Good morning\n\nThe report is attached.', 'morning', ['morning,']);
+      pos('greetingComma', '\n  Hey Mary Ann\n\nSee you at noon.', 'Ann', ['Ann,']);
+      pos('greetingComma', 'Hi\n\nAre you free today?', 'Hi', ['Hi,']);
+      pos('greetingComma', 'Hi y’all\n\nLunch is here.', 'y’all', ['y’all,']);
+      for (const s of ['Hi everyone', 'Hi everyone\n', 'Hi everyone,\n\nThere is a lot going on.', 'Hi everyone!\n\nGreat news.',
+        'Hi everyone:\n\nPlease read.', 'Hi can you send the file\nthanks', 'Hello world this is a test\nmore text',
+        'Hi @sam\n\nCan you look?', 'Hi sam@example.com\n\nCan you look?', 'Thanks for the note.\n\nHi everyone\n\nMore text.',
+        'Highlights from the week\n\nSales rose.', 'Dear Sam and the whole team here\n\nHello.', 'Hey there, got a minute?\nThanks']) neg('greetingComma', s);
+      {
+        const got = PM.styleCheck('Hi everyone\n\nThere is a lot going on right now that we need to fix.  Let\'s get a move on it!\n\n--\n\nSam Lee', { writingPrefsEnabled: true });
+        const g = got.find((i) => i.pref === 'greetingComma');
+        check('greetingComma: an auto fix through styleCheck, and nothing else in that email', !!g && g.autoFix === true && g.ruleId === 'ST_GREETING_COMMA' && got.length === 1,
+          JSON.stringify(got.map((i) => [i.pref, i.offset, i.length])));
+      }
+
+      // ---------------------------------------------------------------- oxfordComma
+      pos('oxfordComma', 'We need apples, pears, and plums.', ', and', [' and'], 'never', { heuristic: true });
+      pos('oxfordComma', 'Pick red, white, or blue.', ', or', [' or'], 'never');
+      pos('oxfordComma', 'The new design is clean, fast, and easy to use.', ', and', [' and'], 'never');
+      pos('oxfordComma', 'Sam, Jo, Lee, and Max are coming.', ', and', [' and'], 'never');
+      pos('oxfordComma', 'Bring paper, pens, and sticky notes\nto the room.', ', and', [' and'], 'never');
+      for (const s of ['I called, and she answered.', 'When I arrived, we ate, and then we left.',
+        'Thanks, Sam, and have a great weekend.', 'Hi Sam, hope you are well, and thanks again.',
+        'We bought apples, pears and plums.', 'On June 5, 2024, and later.', 'If you can, please, and only then, call.',
+        'Yesterday, sales, and marketing met.', 'It is late, sorry, and I am tired.']) neg('oxfordComma', s, 'never');
+      pos('oxfordComma', 'We need apples, pears and plums.', ' and', [', and'], 'always', { heuristic: true });
+      pos('oxfordComma', 'Pick red, white or blue.', ' or', [', or'], 'always');
+      for (const s of ['After lunch, Sam and Jo left.', 'Sam, Jo and I will go.', 'We need apples, pears, and plums.',
+        'Thanks, Sam and Jo.', 'Salt and pepper.', 'Yesterday, sales and marketing met.', 'In short, cost and time matter.',
+        'Hi Sam, Jo and Lee are here.', 'Please review, sign and return it.']) neg('oxfordComma', s, 'always');
+      neg('oxfordComma', 'We need apples, pears, and plums.', 'off');
+
+      // ---------------------------------------------------------------- emDashes
+      pos('emDashes', 'It was late--very late.', '--', ['\u2014']);
+      check('emDashes: double hyphen is sure', run('emDashes', 'It was late--very late.')[0].sure !== false);
+      pos('emDashes', 'It was late -- very late.', ' -- ', ['\u2014']);
+      pos('emDashes', 'It was late - very late.', ' - ', ['\u2014'], true, { sure: false });
+      pos('emDashes', 'It was late \u2013 very late.', ' \u2013 ', ['\u2014'], true, { sure: false });
+      for (const s of ['Run ls --all now.', 'Pages 10 - 12.', '- first item - with a note', 'A well-known fact.',
+        'Score: 3 - 2.', 'Use `a -- b` here.', 'Open 9 a.m. - 5 p.m.', 'Ranges 2020\u20132021.', 'It was late\u2014very late.',
+        'Use the --- divider.']) neg('emDashes', s);
+
+      // ---------------------------------------------------------------- quotePunctuation
+      pos('quotePunctuation', 'She called it "a great start".', '".', ['."']);
+      pos('quotePunctuation', 'He said \u201Cthanks\u201D, then left.', '\u201D,', [',\u201D']);
+      pos('quotePunctuation', 'The word \u201Cdone\u201D. Nothing more.', '\u201D.', ['.\u201D']);
+      for (const s of ['Open "config.json".', 'Type "x".', 'Is it "ready"?', 'The screen is 15". Nice.', 'Set "a=b".',
+        'She said "Done.".', '"Hello" is fine.', 'Use `"x".` here.', 'He wrote "see you"... later.', 'Run "npm_test".',
+        'The \u201Cdone\u201D list is long.']) neg('quotePunctuation', s);
+      pos('quotePunctuation', 'Press "OK", then wait.', '",', [',"']);
+
+      // ---------------------------------------------------------------- paragraphEnd
+      pos('paragraphEnd', 'We should meet next week about the budget\n\nThanks,\nSam', 'budget', ['budget.'], true, { sure: true });
+      pos('paragraphEnd', 'Can we meet next week about the budget\n\nThanks,\nSam', 'budget', ['budget.'], true, { sure: false });
+      pos('paragraphEnd', 'The report is ready for your review now\nPlease send comments by Friday.', 'now', ['now.']);
+      for (const s of ['We should meet next week about the budget', 'Hi Sam and the rest of the team\n\nThanks.',
+        'Quarterly Results For The Sales Team\n\nRevenue grew.', '- buy milk and eggs and bread too\n- done.',
+        'Thank you so much for your help\nSam Lee', 'We should meet next week to go over the\nbudget and the plan.',
+        'More details are on the page at https://example.com\n\nThanks.', 'Here are the six items we discussed:\n- one',
+        'See you soon\n\nBye.', 'ALL CAPS HEADING FOR THE WEEKLY REPORT\n\nText.', 'Ends with an emoji for fun and good luck \uD83C\uDF89\n\nOk.',
+        '1. Buy milk and eggs and bread too\n2. Done.', 'Best regards from all of us here\nAlex',
+        'I looked at the numbers again this morning and they are fine and I think we should\nKeep going.']) neg('paragraphEnd', s);
+
+      // ---------------------------------------------------------------- slashSpacing
+      pos('slashSpacing', 'Use and / or here.', ' / ', ['/']);
+      pos('slashSpacing', 'Check his /her badge.', ' /', ['/']);
+      pos('slashSpacing', 'Answer yes/ no.', '/ ', ['/']);
+      for (const s of ['Use and/or here.', '10 / 2 = 5', '12 / 05 / 2024', 'Home / Products / Shoes', 'Settings / Privacy',
+        'Open /usr/local/bin today.', 'See https://x.com/a / b', 'roses are red / violets are blue / sugar is sweet',
+        'Use `a / b` here.']) neg('slashSpacing', s);
+
+      // ---------------------------------------------------------------- ellipses
+      pos('ellipses', 'I was thinking... maybe later.', '...', [','], true, { sure: false });
+      pos('ellipses', 'I was thinking... Maybe later.', '...', ['.']);
+      pos('ellipses', 'Well\u2026\nAnother line here.', '\u2026', ['.']);
+      pos('ellipses', 'Hmm ... Okay then.', ' ...', ['.']);
+      for (const s of ['He said "wait... what" and left.', 'The quote [...] continues.', 'I was going to say...',
+        'Call foo(...args) now.', 'Range 1...10 works.', '...and then it ended.', 'Wait...? Really?', 'Code: `a... b` here.',
+        'The end...  ']) neg('ellipses', s);
+
+      // ---------------------------------------------------------------- timeSpacing
+      pos('timeSpacing', 'Meet at 9am today.', '9am', ['9 am']);
+      pos('timeSpacing', 'Meet at 9a.m. today.', '9a.m.', ['9 a.m.']);
+      pos('timeSpacing', 'Call at 10:30PM sharp.', '10:30PM', ['10:30 PM']);
+      pos('timeSpacing', 'Meet at 9am.', '9am.', ['9 am.']);
+      many('timeSpacing', 'From 5pm to 6pm.', ['5pm', '6pm.']);
+      many('timeSpacing', 'Open 9am-5pm daily.', ['9am', '5pm']);
+      for (const s of ['Meet at 9 a.m. today.', 'Ship the v2pm build.', 'It drew 12ampere.', 'Not 13pm.', 'Room 9AM2.',
+        'See 3am.example.com now.', 'Version 1.9pm is out.', 'Call at 0pm.', 'Use `9am` as the key.', 'It is 9 PM.']) neg('timeSpacing', s);
+
+      // ---------------------------------------------------------------- the framework
+      const base = { writingPrefsEnabled: true, writingFormality: 'business', writingPrefs: {} };
+      const withPrefs = (prefs, extra) => ({ ...base, ...(extra || {}), writingPrefs: prefs });
+      const gonna = PM.styleCheck('I am gonna go.', base);
+      check('styleCheck: slang found with business formality', gonna.length === 1 && gonna[0].pref === 'slang' && gonna[0].ruleId === 'ST_SLANG' && gonna[0].source === 'style' && gonna[0].type === 'style', gonna);
+      check('styleCheck: slang auto fix', gonna[0] && gonna[0].autoFix === true);
+      check('styleCheck: switched off produces nothing', PM.styleCheck('I am gonna go.', withPrefs({ slang: false })).length === 0);
+      check('styleCheck: master switch off produces nothing', PM.styleCheck('I am gonna go to the dept today.', { ...base, writingPrefsEnabled: false }).length === 0);
+      check('styleCheck: slang silent in everyday writing', PM.styleCheck('I am gonna go.', { ...base, writingFormality: 'everyday' }).length === 0);
+      check('styleCheck: slang on in academic writing', PM.styleCheck('I am gonna go.', { ...base, writingFormality: 'academic' }).length === 1);
+      const conj = 'It failed. But we tried again.';
+      check('styleCheck: conjunctionStart silent in business writing', !PM.styleCheck(conj, base).some((i) => i.pref === 'conjunctionStart'));
+      check('styleCheck: conjunctionStart silent in everyday writing', !PM.styleCheck(conj, { ...base, writingFormality: 'everyday' }).some((i) => i.pref === 'conjunctionStart'));
+      check('styleCheck: conjunctionStart on in academic writing', PM.styleCheck(conj, { ...base, writingFormality: 'academic' }).some((i) => i.pref === 'conjunctionStart' && i.ruleId === 'ST_CONJUNCTION_START'));
+      check('styleCheck: no settings, no issues', PM.styleCheck('I am gonna go.', null).length === 0 && PM.styleCheck('', base).length === 0);
+      // Choice values.
+      check('styleCheck: dialect default is American', PM.styleCheck('I like the colour.', base).some((i) => i.pref === 'dialect' && i.replacements[0] === 'color'));
+      check('styleCheck: dialect off', PM.styleCheck('I like the colour.', withPrefs({ dialect: 'off' })).length === 0);
+      check('styleCheck: dialect british', PM.styleCheck('I like the color.', withPrefs({ dialect: 'british' })).some((i) => i.replacements[0] === 'colour'));
+      check('styleCheck: dialect british leaves British alone', PM.styleCheck('I like the colour.', withPrefs({ dialect: 'british' })).length === 0);
+      check('styleCheck: unknown dialect value falls back to American', PM.styleCheck('I like the colour.', withPrefs({ dialect: 'klingon' })).some((i) => i.replacements[0] === 'color'));
+      const ox = 'We need apples, pears, and plums.';
+      const oxNo = 'We need apples, pears and plums.';
+      check('styleCheck: oxford comma default never', PM.styleCheck(ox, base).some((i) => i.pref === 'oxfordComma'));
+      check('styleCheck: oxford comma never is quiet without it', !PM.styleCheck(oxNo, base).some((i) => i.pref === 'oxfordComma'));
+      check('styleCheck: oxford comma off', !PM.styleCheck(ox, withPrefs({ oxfordComma: 'off' })).some((i) => i.pref === 'oxfordComma'));
+      check('styleCheck: oxford comma always', PM.styleCheck(oxNo, withPrefs({ oxfordComma: 'always' })).some((i) => i.pref === 'oxfordComma' && i.replacements[0] === ', and'));
+      check('styleCheck: oxford comma always is quiet with it', !PM.styleCheck(ox, withPrefs({ oxfordComma: 'always' })).some((i) => i.pref === 'oxfordComma'));
+      check('styleCheck: oxford comma is never an auto fix', PM.styleCheck(ox, base).every((i) => i.autoFix === false));
+      // autoFix.
+      const af = (text, pref, settings) => (PM.styleCheck(text, settings || base).find((i) => i.pref === pref) || {}).autoFix;
+      check('autoFix: dept (auto, sure) is true', af('Ask the dept head.', 'abbreviations') === true);
+      check('autoFix: info (auto, unsure) is false', af('More info soon.', 'abbreviations') === false);
+      check('autoFix: chairman (not auto) is false', af('Ask the chairman.', 'inclusive') === false);
+      check('autoFix: monday (auto, one fix) is true', af('See you on monday.', 'capProper') === true);
+      check('autoFix: spaced hyphen (unsure) is false', af('It was late - very late.', 'emDashes') === false);
+      check('autoFix: double hyphen is true', af('It was late--very late.', 'emDashes') === true);
+      check('autoFix: lol (no fix) is false', af('It was fun lol.', 'slang') === false);
+      check('autoFix: 9am is true', af('Meet at 9am today.', 'timeSpacing') === true);
+      check('autoFix: passive (not auto) is false', af('The report was written by the team.', 'passive') === false);
+      check('heuristic: passive is marked heuristic', (PM.styleCheck('The report was written by the team.', base)[0] || {}).heuristic === true);
+      check('heuristic: dept is not heuristic', (PM.styleCheck('Ask the dept head.', base)[0] || {}).heuristic === false);
+      // No overlaps, sorted.
+      const messy = 'hi guys, gonna be late--sorry. the dept mtg is at 9am on monday w/ the chairman. ' +
+        'We organised it... maybe later. And / or the "plan". The report was written by the team. ' +
+        'I like the colour, the centre, and the grey.\nanother line - with a dash\n\nThanks,\nSam';
+      const mi = PM.styleCheck(messy, base);
+      let overlapOk = mi.length > 10;
+      for (let k = 1; k < mi.length; k++) if (mi[k].offset < mi[k - 1].offset + mi[k - 1].length) overlapOk = false;
+      check(`styleCheck: issues never overlap and are sorted (${mi.length} issues)`, overlapOk, mi.map((i) => [i.offset, i.length, i.pref]));
+      check('styleCheck: every issue has a message, title and replacements array', mi.every((i) => i.message && i.shortMessage && Array.isArray(i.replacements)));
+      // styleForClaude.
+      const sc = PM.styleForClaude(base);
+      check('styleForClaude: rules for what is on', sc.rules.some((r) => r.id === 'clarity') && sc.rules.some((r) => r.id === 'passive') && sc.rules.some((r) => r.id === 'dialect' && /American/.test(r.rule)));
+      check('styleForClaude: conjunctionStart not a rule in business writing', !sc.rules.some((r) => r.id === 'conjunctionStart'));
+      check('styleForClaude: nothing skipped by default', sc.skip.length === 0, sc.skip);
+      check('styleForClaude: formality passed through', sc.formality === 'business');
+      const sc2 = PM.styleForClaude(withPrefs({ capSentences: false, articles: false, oxfordComma: 'always', dialect: 'british' }));
+      check('styleForClaude: skip entries for baseline preferences turned off', sc2.skip.includes('a lowercase first word of a sentence') && sc2.skip.includes('missing articles (a, an, the)'), sc2.skip);
+      check('styleForClaude: no rule for a preference turned off', !sc2.rules.some((r) => r.id === 'capSentences'));
+      check('styleForClaude: choice values reach the rule text', sc2.rules.some((r) => r.id === 'oxfordComma' && /add a comma/.test(r.rule)) && sc2.rules.some((r) => r.id === 'dialect' && /British/.test(r.rule)));
+      const sc3 = PM.styleForClaude({ ...base, writingPrefsEnabled: false, writingPrefs: { capSentences: false } });
+      check('styleForClaude: master switch off gives nothing', sc3.rules.length === 0 && sc3.skip.length === 0, sc3);
+      if (PM.DEFAULTS && 'writingPrefsEnabled' in PM.DEFAULTS) {
+        check('styleCheck: works with PM.DEFAULTS', Array.isArray(PM.styleCheck('I am gonna go.', PM.DEFAULTS)));
+      }
+
+      // ---------------------------------------------------------------- quiet on ordinary writing
+      const ordinary = [
+        'Hi Sam,',
+        'Thanks for sending the proposal on Monday.',
+        'I reviewed the numbers, and they look solid.',
+        'We can meet at 9 a.m. on Tuesday, March 4.',
+        'The call is scheduled for 2:30 p.m. Eastern time.',
+        'Please bring the budget, the timeline and the staffing plan.',
+        'Our goals for the quarter are growth, retention and hiring.',
+        'As Maria put it, \u201Cthe launch went better than expected.\u201D',
+        'You can find the slides at https://example.com/q3-review.',
+        'If anything is unclear, email me at sam.lee@example.com.',
+        'The new dashboard tracks revenue, churn and active users in one place.',
+        'Let me know if Thursday afternoon works for you.',
+        'I\u2019ve attached the signed contract and the updated invoice.',
+        'Jordan will lead the design review next week.',
+        'The team in London finished the migration ahead of schedule.',
+        'We decided to move the offsite to October.',
+        'Revenue grew 12 percent year over year.',
+        'Could you confirm the shipping address before Friday?',
+        'Our office will be closed on December 25 and January 1.',
+        'I spoke with the vendor, and they agreed to a lower price.',
+        'The meeting ran long, so we will pick up the last item tomorrow.',
+        'Please review the attached file and share your feedback.',
+        'Ana, Ben and Chris joined the call from Chicago.',
+        'I appreciate your patience while we sort this out.',
+        'The final report is due on April 30.',
+        'Best regards,\nAlex',
+        'We hired two engineers and one designer this month.',
+        'She said the plan was \u201Cambitious but doable.\u201D',
+        'Use the command `npm run build` to create the bundle.',
+        'Let\u2019s aim for 10:30 a.m. on Wednesday.',
+        'Please see the notes from our call\u2014they cover the main points.',
+        'The color scheme matches our brand guide.',
+        'Sales and marketing will meet in the main conference room.',
+        'We reached out to the customer, and the issue is resolved.',
+        'The files are in /Users/alex/Documents/Q3 if you need them.',
+        'Mr. Patel and Dr. Kim will join us, e.g. for the budget review.',
+        'Tickets cost $25, and parking is free after 6 p.m.',
+      ];
+      for (const s of ordinary) {
+        const got = PM.styleCheck(s, base);
+        check(`quiet (defaults): ${JSON.stringify(s)}`, got.length === 0, show(s, got));
+      }
+      const email = 'Hi Sam,\n\nThanks for the update on the launch. I reviewed the plan with Ana and Ben, and we are ready to go.\n\n' +
+        'Could we meet on Thursday at 3 p.m. to walk through the final checklist? I will send an invite with the agenda, ' +
+        'the budget and the open questions.\n\nThe draft is at https://docs.example.com/launch-plan and the notes are in `notes.md`.\n\n' +
+        'Best regards,\nAlex';
+      const ge = PM.styleCheck(email, base);
+      check('quiet (defaults): a whole email', ge.length === 0, show(email, ge));
+      const withOx = ['Please bring the budget, the timeline, and the staffing plan.', 'Ana, Ben, and Chris joined the call.',
+        'Our goals are growth, retention, and hiring.', 'I reviewed the numbers, and they look solid.'];
+      for (const s of withOx) {
+        const got = PM.styleCheck(s, withPrefs({ oxfordComma: 'always' }));
+        check(`quiet (Oxford comma always): ${JSON.stringify(s)}`, got.length === 0, show(s, got));
+      }
+      const british = 'Thanks for organising the workshop. The colour scheme and the centre layout look great.';
+      check('quiet (British): British spelling', PM.styleCheck(british, withPrefs({ dialect: 'british' })).length === 0, show(british, PM.styleCheck(british, withPrefs({ dialect: 'british' }))));
+
+      // ---------------------------------------------------------------- speed on long text
+      const chunk = 'hi guys, gonna be late--sorry. the dept mtg is at 9am on monday w/ the chairman. We organised it... maybe later. ' +
+        'And / or the "plan". The report was written by the team. I like the colour, the centre, and the grey.\n' +
+        'Visit https://example.com/a/b/c?x=1 or mail a.b@example.com. ' + 'aaaa'.repeat(30) + ' ' + '.'.repeat(40) + ' ' +
+        ', and '.repeat(10) + ' / / / ' + '-- '.repeat(10) + '"'.repeat(9) + ' to really '.repeat(5) + '\n\n';
+      let big = '';
+      while (big.length < 20000) big += chunk;
+      big = big.slice(0, 20000);
+      const t0 = performance.now();
+      const bigOut = PM.styleCheck(big, { ...base, writingFormality: 'academic' });
+      const ms = performance.now() - t0;
+      check(`speed: 20,000 characters in ${ms.toFixed(0)} ms (< 500)`, ms < 500 && bigOut.length > 0, ms);
+      const t1 = performance.now();
+      PM.styleCheck('x'.repeat(20000), base);
+      PM.styleCheck('a, '.repeat(7000), withPrefs({ oxfordComma: 'always' }));
+      PM.styleCheck('word '.repeat(4000), base);
+      PM.styleCheck('a.'.repeat(10000), base);
+      const ms2 = performance.now() - t1;
+      check(`speed: adversarial inputs in ${ms2.toFixed(0)} ms (< 1000)`, ms2 < 1000, ms2);
+    } catch (err) {
+      check('no exception: ' + err.message + '\n' + err.stack, false);
+    }
+
+    document.getElementById('summary').textContent =
+      (pass === total ? 'ALL PASSED ' : 'FAILURES ') + `${pass}/${total}`;
+  </script>
+</body>
+</html>
