@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds every Athena picture the extension ships from the drawings in art/:
 #
-#   art/athena.svg        the icon: Athena in a crested helmet with her owl, on a gold underline
-#   art/athena-small.svg  the head alone, larger, for 16 and 32px
+#   art/athena.svg        the icon: Athena in a crested helmet above a gold underline
+#   art/athena-small.svg  the same head, larger and without the underline, for 16 and 32px
 #   art/athena-mark.svg   the head on a round ground, for the mark shown in text boxes
 #   art/logo.svg          the icon beside the wordmark
 #
