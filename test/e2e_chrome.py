@@ -978,6 +978,7 @@ def main():
               and 'Dana' not in flagged and 'Okafor' not in flagged, str(flagged))
         card = hover(find(gs, 'everohg')) if find(gs, 'everohg') else {}
         check('a word with no clear fix offers choices', len([b for b in card.get('buttons', []) if b.startswith('ever')]) >= 2, str(card.get('buttons')))
+        shot(cdp, s, 'athena-writer-e2e-33b-dictionary-choices.png')
         js('AthenaWriter.ui.hideCard()')
         page("(() => { const e = document.getElementById('ta'); e.focus(); e.setSelectionRange(5, 5); })()")
         for kind in ('rawKeyDown', 'keyUp'):
@@ -985,6 +986,8 @@ def main():
         time.sleep(wait + 0.5)
         val = page("document.getElementById('ta').value")
         check('fix all turns "hiii, hows" into "Hi, how\'s" and leaves the unclear word for you', val.startswith("Hi, how's everohg doing."), val[:40])
+        js('AthenaWriter.ui.debug.render()')
+        shot(cdp, s, 'athena-writer-e2e-33c-dictionary-fixed.png')
 
         # 8m) A document drawn on a canvas (Google Docs): nothing to underline, so the text is read
         #     from the plain view and the suggestions are listed in a panel.
