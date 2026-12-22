@@ -93,6 +93,11 @@
     shouldnt: "shouldn't", havent: "haven't", hasnt: "hasn't", hadnt: "hadn't",
     youre: "you're", theyre: "they're", thats: "that's", youve: "you've", theyve: "they've",
     weve: "we've", couldve: "could've", wouldve: "would've", shouldve: "should've",
+    // These are rare words too ("hows" and "whats" as plurals), but in writing they are almost
+    // always the contraction.
+    hows: "how's", whats: "what's", wheres: "where's", whos: "who's", heres: "here's",
+    theres: "there's", im: "I'm", ive: "I've", youll: "you'll", theyll: "they'll",
+    itll: "it'll", thatll: "that'll",
   };
 
   // ---------------------------------------------------------------------------
@@ -151,7 +156,7 @@
     eachMatch(/[A-Za-z][A-Za-z']*/g, t, (m) => {
       const word = m[0];
       const fix = MISSPELLINGS[word.toLowerCase()];
-      if (fix) {
+      if (fix && !(word === 'IM')) { // "IM" in capitals is an instant message
         out.push(issue(m.index, word.length, `“${word}” looks misspelled.`,
           [matchCase(word, fix)], 'spelling', 'PM_SPELLING', 'Spelling'));
       }
@@ -242,6 +247,9 @@
   }
 
   PM.dedupeIssues = dedupe;
+  PM.maskText = mask;
+  PM.matchCase = matchCase;
+  PM.MASK_CHAR = MASK_CHAR;
 
   PM.localCheck = function (text) {
     const t = mask(String(text || ''));

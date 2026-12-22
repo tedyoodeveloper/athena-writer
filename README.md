@@ -40,6 +40,11 @@ the selection to Claude with your own API key.
   itself: open actions with checkboxes at the top, then notes grouped by day and by the page they
   came from, each with its time and a link back. Search, edit, check off, copy or export it all
   as Markdown. Notes stay on your device.
+- **Clio bridge (opt-in).** Paste the pairing key from Clio (a docs app) into
+  **Settings → Clio** and your notes and action items show up in Clio whenever it is open in a
+  tab; ticking an action off in either place ticks it off in both. Only a page that presents that
+  key gets anything. For Clio's Mac app, **Copy for Clio** on the Notes page copies everything
+  as JSON to paste in.
 - **Smart checks**, all on your device:
   - **Promises.** Write "I'll send the report by Friday" and the card offers to save it to your
     Notes as an action, due Friday.
@@ -101,7 +106,7 @@ Try it on the demo page: run `python3 -m http.server 8000` in the repo and open
 | Where it runs | Your device | A LanguageTool server |
 | Text leaves your device | Never | Yes, to the server you choose |
 | Languages | English | 30+ |
-| Catches | Common misspellings, missing apostrophes (dont), a/an, repeated words, its/it's, your/you're, then/than, could of, capitalization, spacing and punctuation | Deep grammar, full spell checking, style, punctuation |
+| Catches | Spelling against a 126,000-word dictionary, stretched words (hiii), missing apostrophes (dont, hows), a/an, repeated words, its/it's, your/you're, then/than, could of, capitalization, spacing and punctuation | Deep grammar, full spell checking, style, punctuation |
 
 **Check with Claude** is a second pass on top of either engine, not a third choice. The quick
 engine underlines at once; when you pause, the multi-line box you're in is sent to Claude
@@ -109,6 +114,15 @@ engine underlines at once; when you pause, the multi-line box you're in is sent 
 place of overlapping guesses. Unsure spelling guesses that Claude did not confirm are dropped,
 which removes most false alarms on names. It needs a connected API key, see
 [Claude](#claude).
+
+**The dictionary.** The built-in engine checks every word against an English word list
+(`dict/words.txt`, from [SCOWL](http://wordlist.aspell.net/); license in `dict/COPYRIGHT`). The
+list lives only in the extension's background worker, so it is not loaded into the pages you
+visit. A word it does not know is underlined with the closest words. It counts as a sure fix (the
+kind Fix all makes) only when one common word is clearly the closest, or when a word is stretched
+("hiii" to "hi"). Otherwise you choose. Names are left alone: capitalized words in mid-sentence,
+acronyms, words like iPhone, web and email addresses, and your Knowledge Base and dictionary
+words. With LanguageTool on, the dictionary steps in only where LanguageTool's guess is unsure.
 
 ### Writing preferences
 
@@ -276,6 +290,8 @@ src/
   shared/theme.css     Colors, type and controls shared by settings, popup and Notes
   shared/debuglog.js   The opt-in debug log: PM.debug.log(kind, message, data), masking, storage
   shared/rules.js      Built-in rules engine: PM.localCheck(text) -> issues
+  shared/spell.js      Dictionary spelling: lookups in the background worker, merged into the checks
+dict/words.txt         The English word list (SCOWL), dict/COPYRIGHT its license
   shared/kb.js         Knowledge Base matching: PM.kbFind(matcher, text) -> matches
   shared/notes.js      Notes storage and auto-organizing: PM.organizeNotes(notes) -> groups
   shared/insights.js   Smart checks and snippets: PM.insightCheck(text, opts) -> issues
@@ -292,6 +308,7 @@ src/
   content/reading.js   Knowledge Base terms in page text you are reading
   content/translate.js Selection toolbar (Rewrite / Translate / Add note / Add action) and its cards
   content/content.js   Tracks the focused field, debounces checks, applies fixes, InstaFix + shortcut
+  content/bridge.js    Clio bridge: answers clio: events from a page that presents the pairing key
   content/gdocs-page.js  Google Docs, in the page: notes where Docs draws each piece of text
   content/gdocs.js     Google Docs: reads the document, underlines over the canvas, makes fixes by selecting and replacing
   log/                 The debug log page
@@ -322,13 +339,14 @@ For compatibility it honors `data-gramm="false"` and `data-enable-grammarly="fal
 python3 -m http.server 8765                   # from the repo root, keep running
 
 # Unit tests (or just open them in a browser)
-for t in rules kb notes insights style dictate debuglog confidence claude aicheck quiet; do "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
-  --dump-dom http://localhost:8765/test/$t.test.html | grep -o 'id="summary">[^<]*'; done
+for t in rules kb notes clio insights style dictate debuglog confidence claude aicheck quiet; do "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+  --virtual-time-budget=20000 --dump-dom http://localhost:8765/test/$t.test.html | grep -o 'id="summary">[^<]*'; done
 
 # End-to-end: loads the real extension into headless Chrome and drives it like a user
 # (hover, accept-all shortcut + undo, Knowledge Base, drag-select + Translate, replace,
 #  InstaFix bubble + Tab, Add note / Add action, the Notes document, smart checks, snippets,
-#  and Rewrite and Check with Claude against a local stand-in for the API)
+#  Rewrite and Check with Claude against a local stand-in for the API, and the Clio
+#  bridge against a mock Clio page, test/clio-mock.html)
 python3 test/mock_claude.py &                    # stand-in for the Claude API on port 8766
 python3 test/e2e_chrome.py                       # built-in rules, on-device translation
 python3 test/reading_check.py                    # Knowledge Base terms in page text
@@ -430,4 +448,5 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The word list in `dict/` is SCOWL by Kevin Atkinson and others, under its own
+permissive license in [dict/COPYRIGHT](dict/COPYRIGHT).

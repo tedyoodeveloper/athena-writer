@@ -24,6 +24,7 @@
       <a href="#claude">Claude</a>
       <a href="#plugins">Plugins</a>
       <a href="#notes">Notes</a>
+      <a href="#clio">Clio</a>
       <a href="#kb">Knowledge Base</a>
       <a href="#translation">Translation</a>
       <a href="#dictionary-section">Dictionary</a>
@@ -358,6 +359,28 @@
         document sorts them for you: open actions first, then notes by day and page.
         Notes stay on this device.</p>
       <button type="button" class="secondary" id="openNotes">Open notes</button>
+    </section>
+
+    <!-- ===================================================== Clio -->
+    <section id="clio">
+      <div class="sec-head">
+        <h2>Clio</h2>
+        <label class="inline"><input type="checkbox" id="clioEnabled" class="switch" disabled> Send my notes and action items to Clio</label>
+      </div>
+      <p class="hint">When Clio is open in a tab, it can read your notes and action items (their text, time,
+        page title and address) and tick actions off as done. This only happens with a page that presents the
+        pairing key below; any other page gets nothing.</p>
+      <p id="clioState" class="conn" role="status"></p>
+      <div class="nested flat">
+        <label class="field">
+          <span>Pairing key</span>
+          <input type="password" id="clioKey" autocomplete="off" spellcheck="false" placeholder="Paste the key from Clio">
+          <small>Clio shows this key in its settings. It is kept on this device and never synced.</small>
+        </label>
+        <button type="button" id="clioSave">Save key</button>
+        <button type="button" class="secondary" id="clioForget" hidden>Forget key</button>
+        <span id="clioResult" class="hint" role="status"></span>
+      </div>
     </section>
 
     <!-- ===================================================== Knowledge Base -->

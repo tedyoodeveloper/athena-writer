@@ -1,10 +1,10 @@
 /* Notes: a ruled logbook. Open actions first, then each day, newest on top. */
 body { background: var(--bg); }
 main { max-width: 760px; margin: 0 auto; padding: 18px 16px 72px; }
-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; }
 header img { flex: none; border-radius: 22%; }
 h1 { font: 600 22px/1.15 var(--serif); letter-spacing: -.01em; margin: 0; }
-.count { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+.count { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tools { margin-left: auto; display: flex; gap: 2px; }
 .tools button { height: 28px; }
 

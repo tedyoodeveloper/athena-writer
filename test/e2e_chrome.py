@@ -133,6 +133,7 @@ SEED_KB = [
 
 SEED_SNIPPETS = [{'id': 's1', 'code': ';sig', 'text': 'Best regards, the Athena Writer team'}]
 MOCK = os.environ.get('MOCK_URL', 'http://localhost:8766')
+CLIO = os.environ.get('CLIO_URL', DEMO.rsplit('/', 1)[0] + '/clio-mock.html')
 SEED_AI = {'apiKey': 'test-key', 'baseUrl': MOCK, 'model': 'claude-opus-5-5',
            'plugins': {'kb': {'enabled': True},
                        'calendar': {'enabled': True, 'bookingUrl': 'https://calendar.app.google/example', 'icsUrl': ''}}}
@@ -969,6 +970,22 @@ def main():
         evaluate(cdp, o, 'chrome.storage.sync.set({debugLogEnabled: true})')
         time.sleep(0.8)
 
+        # 8l2) The dictionary: typos the list of common misspellings does not know (an email with a signature).
+        set_text('ta', "hiii, hows everohg doing.\n\n--\n\nDana Okafor")
+        gs = field('ta')
+        flagged = sorted(g['t'] for g in gs)
+        check('the dictionary finds typos the built-in list does not know', all(w in flagged for w in ('hiii', 'hows', 'everohg'))
+              and 'Dana' not in flagged and 'Okafor' not in flagged, str(flagged))
+        card = hover(find(gs, 'everohg')) if find(gs, 'everohg') else {}
+        check('a word with no clear fix offers choices', len([b for b in card.get('buttons', []) if b.startswith('ever')]) >= 2, str(card.get('buttons')))
+        js('AthenaWriter.ui.hideCard()')
+        page("(() => { const e = document.getElementById('ta'); e.focus(); e.setSelectionRange(5, 5); })()")
+        for kind in ('rawKeyDown', 'keyUp'):
+            cdp.send('Input.dispatchKeyEvent', {'type': kind, 'modifiers': 1 | 8, 'code': 'KeyA', 'key': 'A', 'windowsVirtualKeyCode': 65}, s)
+        time.sleep(wait + 0.5)
+        val = page("document.getElementById('ta').value")
+        check('fix all turns "hiii, hows" into "Hi, how\'s" and leaves the unclear word for you', val.startswith("Hi, how's everohg doing."), val[:40])
+
         # 8m) A document drawn on a canvas (Google Docs): nothing to underline, so the text is read
         #     from the plain view and the suggestions are listed in a panel.
         cdp.send('Page.navigate', {'url': DEMO.replace('demo.html', 'gdocs-mock.html')}, s)
@@ -1291,6 +1308,45 @@ def main():
         evaluate(cdp, n, "document.querySelector('details.done-group').open = true")
         shot(cdp, n, 'athena-writer-e2e-12-notes-done.png')
 
+        # 9b) Clio bridge: a mock Clio page (in a sandboxed frame, like the real one) pings,
+        #     pulls with a wrong key (ok:false, no notes), pulls with the right key, and ticks
+        #     an action off with clio:done.
+        clio_key = 'e2e-clio-key-0123456789abcdefgh'
+        evaluate(cdp, o, "chrome.runtime.sendMessage({type: 'pm-notes-add', kind: 'action', "
+                         "text: 'Clio e2e action', url: 'https://example.com/clio', title: 'Clio test'})")
+        evaluate(cdp, o, 'chrome.storage.local.set({clioKey: %s, clioEnabled: true})' % json.dumps(clio_key))
+        t = cdp.send('Target.createTarget', {'url': 'about:blank'})
+        ag = cdp.send('Target.attachToTarget', {'targetId': t['targetId'], 'flatten': True})['sessionId']
+        cdp.send('Page.enable', {}, ag)
+        cdp.send('Page.navigate', {'url': CLIO + '?key=' + urllib.parse.quote(clio_key)}, ag)
+        res = None
+        for _ in range(40):
+            time.sleep(0.5)
+            res = evaluate(cdp, ag, 'window.__clio || null')
+            if res:
+                break
+        res = res or {}
+        version = json.load(open(os.path.join(ROOT, 'manifest.json')))['version']
+        pong = res.get('pong') or {}
+        check('Clio: ping gets a pong', pong.get('ext') == 'Athena Writer' and pong.get('paired') is True
+              and pong.get('version') == version and pong.get('v') == 1, json.dumps(pong))
+        wrong = res.get('wrong') or {}
+        check('Clio: a wrong key gets ok:false and no notes', wrong.get('ok') is False and wrong.get('reason') == 'key'
+              and 'notes' not in wrong, json.dumps(wrong))
+        right = res.get('right') or {}
+        texts = [x.get('text') for x in right.get('notes') or []]
+        check('Clio: the right key gets the notes', right.get('ok') is True and 'Clio e2e action' in texts, f'{len(texts)} notes')
+        after = {x['id']: x for x in (res.get('after') or {}).get('notes') or []}
+        ticked = after.get(res.get('ticked')) or {}
+        check('Clio: clio:done ticks the action off and the page hears clio:changed',
+              res.get('changed') == {'v': 1} and ticked.get('done') is True and ticked.get('doneAt'), json.dumps(ticked)[:120])
+        saved = evaluate(cdp, o, "chrome.storage.local.get(['notes', 'clioLastPull']).then(g => ({"
+                                 "done: (g.notes || []).filter(n => n.id === %s).map(n => n.done), last: g.clioLastPull}))"
+                         % json.dumps(res.get('ticked')))
+        check('Clio: the tick is saved and the last pull remembered', saved['done'] == [True] and saved['last']
+              and saved['last'].get('host') == urllib.parse.urlparse(CLIO).netloc, json.dumps(saved))
+        shot(cdp, ag, 'athena-writer-e2e-12b-clio.png')
+
         # 10) Settings and the toolbar popup load cleanly (screenshots for review).
         for name, path, w, hgt in (('13-settings', 'src/options/options.html', 1100, 900),
                                    ('14-popup', 'src/popup/popup.html', 320, 380)):
@@ -1302,6 +1358,20 @@ def main():
             ready = evaluate(cdp, p, "document.readyState === 'complete' && !!document.querySelector('.switch')")
             check(f'{name[3:]} page loads', ready)
             shot(cdp, p, f'athena-writer-e2e-{name}.png')
+            if name == '13-settings':
+                evaluate(cdp, p, "document.documentElement.style.scrollBehavior = 'auto'; "
+                                 "document.getElementById('clio').scrollIntoView({block: 'start'})")
+                time.sleep(0.3)
+                state = evaluate(cdp, p, "document.getElementById('clioState').textContent")
+                check('Clio: settings show when and from where it last read', state.startswith('On. Last read')
+                      and urllib.parse.urlparse(CLIO).netloc in state, state)
+                shot(cdp, p, 'athena-writer-e2e-13b-settings-clio.png')
+                evaluate(cdp, p, "window.confirm = () => true; document.getElementById('clioForget').click()")
+                time.sleep(0.5)
+                left = evaluate(cdp, p, "chrome.storage.local.get(['clioKey', 'clioEnabled', 'clioLastPull'])"
+                                        ".then(g => Object.keys(g).length)")
+                sw = evaluate(cdp, p, "[document.getElementById('clioEnabled').disabled, document.getElementById('clioEnabled').checked]")
+                check('Clio: Forget key removes the key and turns sending off', left == 0 and sw == [True, False], f'{left} {sw}')
     finally:
         cdp.close()
     ok = all(results.values())

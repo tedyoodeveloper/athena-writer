@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mock Clio page (Athena Writer test)</title>
+  <style>body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; } iframe { width: 100%; height: 220px; border: 1px solid #ccc; } pre { white-space: pre-wrap; }</style>
+</head>
+<body>
+  <!--
+    A stand-in for the Clio docs app, used by test/e2e_chrome.py. Like the real
+    one, the app runs inside a sandboxed iframe (opaque origin). The top page
+    loads itself again as that frame with ?frame=1&key=…; the frame talks to the
+    extension with clio: events and posts what happened up to this page, which
+    keeps it in window.__clio.
+
+    In the frame: ping → pull with a wrong key → pull with the right key → tick the
+    first open action off with clio:done → wait for clio:changed → pull again.
+  -->
+  <h1>Mock Clio</h1>
+  <pre id="out">waiting…</pre>
+  <script>
+    const params = new URLSearchParams(location.search);
+    if (!params.has('frame')) {
+      window.__clio = null;
+      addEventListener('message', (e) => {
+        if (!e.data || e.data.mockClio !== 1) return;
+        window.__clio = e.data.result;
+        document.getElementById('out').textContent = JSON.stringify(e.data.result, null, 2);
+      });
+      const f = document.createElement('iframe');
+      f.setAttribute('sandbox', 'allow-scripts');
+      f.src = location.pathname + '?frame=1&key=' + encodeURIComponent(params.get('key') || '');
+      document.body.append(f);
+    } else {
+      const key = params.get('key') || '';
+      const send = (type, obj) => document.dispatchEvent(new CustomEvent(type, { detail: JSON.stringify(obj) }));
+      const next = (type, ms) => new Promise((resolve) => {
+        const on = (e) => { clearTimeout(timer); document.removeEventListener(type, on); resolve(typeof e.detail === 'string' ? JSON.parse(e.detail) : { bad: true }); };
+        const timer = setTimeout(() => { document.removeEventListener(type, on); resolve(null); }, ms || 3000);
+        document.addEventListener(type, on);
+      });
+      (async () => {
+        const result = {};
+        // The content script loads at document_idle; keep pinging until it answers.
+        for (let i = 0; i < 20 && !result.pong; i++) {
+          const p = next('clio:pong', 500);
+          send('clio:ping', { v: 1 });
+          result.pong = await p;
+        }
+        let p = next('clio:notes');
+        send('clio:pull', { v: 1, key: 'wrong-' + key.slice(6) + 'x' });
+        result.wrong = await p;
+        p = next('clio:notes');
+        send('clio:pull', { v: 1, key });
+        result.right = await p;
+        const open = ((result.right && result.right.notes) || []).find((n) => n.kind === 'action' && !n.done);
+        result.ticked = open ? open.id : null;
+        if (open) {
+          p = next('clio:changed');
+          send('clio:done', { v: 1, key, items: [{ id: open.id, done: true, doneAt: Date.now() }] });
+          result.changed = await p;
+          p = next('clio:notes');
+          send('clio:pull', { v: 1, key });
+          result.after = await p;
+        }
+        document.body.textContent = 'done';
+        parent.postMessage({ mockClio: 1, result }, '*');
+      })();
+    }
+  </script>
+</body>
+</html>

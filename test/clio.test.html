@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Athena Writer Clio bridge tests</title>
+  <style>body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; } .pass { color: #2a9d5c; } .fail { color: #e5484d; font-weight: 600; } pre { margin: 0 0 6px; white-space: pre-wrap; }</style>
+</head>
+<body>
+  <h1>Clio bridge tests</h1>
+  <p id="summary">running…</p>
+  <div id="log"></div>
+  <script>
+    // A stand-in for the extension APIs the bridge uses. The "background" here
+    // runs the same helpers the real one does (clioKeyMatches, clioNotes,
+    // clioApplyDone), so the whole round trip is exercised without a browser extension.
+    const store = { notes: [], clioKey: '', clioEnabled: false };
+    const storageListeners = [];
+    const sent = [];
+    window.chrome = {
+      runtime: {
+        lastError: null,
+        getManifest: () => ({ version: '9.9.9' }),
+        sendMessage(msg, cb) {
+          sent.push(msg.type);
+          const P = window.AthenaWriter;
+          let res;
+          if (msg.type === 'pm-clio-status') res = { paired: !!store.clioKey };
+          else if (msg.type === 'pm-clio-pull' || msg.type === 'pm-clio-done') {
+            const access = !store.clioKey || !store.clioEnabled ? 'off' : P.clioKeyMatches(msg.key, store.clioKey) ? 'ok' : 'key';
+            if (access !== 'ok') res = { ok: false, reason: access };
+            else if (msg.type === 'pm-clio-pull') res = { ok: true, notes: P.clioNotes(store.notes) };
+            else {
+              const r = P.clioApplyDone(store.notes, msg.items);
+              if (r.changed) setNotes(r.notes);
+              res = { ok: true, changed: r.changed };
+            }
+          }
+          setTimeout(() => cb(res), 0);
+        },
+      },
+      storage: { onChanged: { addListener: (fn) => storageListeners.push(fn) } },
+    };
+    function setNotes(next) {
+      const old = store.notes;
+      store.notes = next;
+      for (const fn of storageListeners) fn({ notes: { oldValue: old, newValue: next } }, 'local');
+    }
+  </script>
+  <script src="../src/shared/settings.js"></script>
+  <script src="../src/shared/notes.js"></script>
+  <script src="../src/content/bridge.js"></script>
+  <script>
+    const PM = AthenaWriter;
+    const log = document.getElementById('log');
+    let pass = 0, total = 0;
+    function check(name, ok, detail) {
+      total++;
+      if (ok) pass++;
+      const p = document.createElement('pre');
+      p.className = ok ? 'pass' : 'fail';
+      p.textContent = (ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  — ' + detail : '');
+      log.append(p);
+    }
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const got = [];
+    for (const t of ['clio:pong', 'clio:notes', 'clio:changed']) {
+      document.addEventListener(t, (e) => got.push({ type: t, detail: e.detail }));
+    }
+    const fire = (type, detail) => document.dispatchEvent(new CustomEvent(type, { detail: typeof detail === 'string' ? detail : JSON.stringify(detail) }));
+    async function reply(type, detail, ms) {
+      got.length = 0;
+      fire(type, detail);
+      await sleep(ms || 30);
+      return got.map((g) => ({ type: g.type, raw: g.detail, data: typeof g.detail === 'string' ? JSON.parse(g.detail) : null }));
+    }
+
+    (async () => {
+      const KEY = 'k3Y-abcdefghijklmnopqrstuvwxyz01';
+      const now = new Date(2026, 11, 18, 15, 0).getTime();
+      const note = { ...PM.makeNote({ kind: 'note', text: 'Remember the venue', url: 'https://example.com/a', title: 'Plan' }, now - 1000), secret: 'x' };
+      const act = PM.makeNote({ kind: 'action', text: 'Send the deck', due: '2026-12-20' }, now);
+      const done = { ...PM.makeNote({ kind: 'action', text: 'Book a room' }, now - 5000), done: true, doneAt: now - 10 };
+
+      // --- helpers -------------------------------------------------------------
+      check('key matches itself', PM.clioKeyMatches(KEY, KEY));
+      check('wrong key does not match', !PM.clioKeyMatches(KEY.slice(0, -1) + 'X', KEY));
+      check('shorter key does not match', !PM.clioKeyMatches(KEY.slice(0, 10), KEY));
+      check('longer key does not match', !PM.clioKeyMatches(KEY + 'z', KEY));
+      check('empty saved key never matches', !PM.clioKeyMatches('', '') && !PM.clioKeyMatches('anything', ''));
+      check('non-string key never matches', !PM.clioKeyMatches(null, KEY) && !PM.clioKeyMatches({ toString: () => KEY }, KEY));
+
+      const out = PM.clioNotes([note, act, done, { id: 7, text: 'bad id' }, { id: 'z', text: '' }, null]);
+      check('clioNotes keeps valid items only', out.length === 3, String(out.length));
+      check('clioNotes sends only the documented fields', Object.keys(out[0]).sort().join(',') === 'createdAt,done,doneAt,due,id,kind,site,text,title,url',
+        Object.keys(out[0]).join(','));
+      check('clioNotes keeps due and done state', out[1].due === '2026-12-20' && out[2].done === true && out[2].doneAt === now - 10);
+      check('a note is never done', out[0].done === false && out[0].doneAt === null && out[0].due === null);
+      const exp = JSON.parse(PM.clioExport([note, act]));
+      check('Copy for Clio format', exp.athenaWriterNotes === 1 && exp.notes.length === 2 && exp.notes[1].id === act.id);
+
+      const list = [note, act, done];
+      let r = PM.clioApplyDone(list, [{ id: act.id, done: true, doneAt: now - 5 }], now);
+      check('done marks an action finished with its time', r.changed === 1 && r.notes[1].done && r.notes[1].doneAt === now - 5);
+      check('done leaves the input untouched', list[1].done === false);
+      r = PM.clioApplyDone(list, [{ id: act.id, done: true, doneAt: now + 86400e3 }], now);
+      check('a doneAt in the future becomes now', r.notes[1].doneAt === now, String(r.notes[1].doneAt));
+      r = PM.clioApplyDone(list, [{ id: done.id, done: false, doneAt: null }], now);
+      check('undone clears doneAt', r.changed === 1 && r.notes[2].done === false && r.notes[2].doneAt === null);
+      r = PM.clioApplyDone(list, [{ id: note.id, done: true }, { id: 'missing', done: true }, { id: act.id, done: 'yes' }], now);
+      check('notes, unknown ids and bad values are ignored', r.changed === 0 && r.notes === list);
+      r = PM.clioApplyDone(list, [{ id: act.id, done: true, text: 'changed', kind: 'note' }], now);
+      check('only done and doneAt change', r.notes[1].text === 'Send the deck' && r.notes[1].kind === 'action');
+
+      // --- bridge round trip ---------------------------------------------------
+      store.notes = [note, act, done];
+      let res = await reply('clio:ping', { v: 1 });
+      check('ping gets a pong', res.length === 1 && res[0].type === 'clio:pong' && typeof res[0].raw === 'string');
+      check('pong says who and that it is not paired', res[0] && res[0].data.ext === 'Athena Writer' && res[0].data.version === '9.9.9'
+        && res[0].data.paired === false && res[0].data.v === 1, res[0] && res[0].raw);
+
+      res = await reply('clio:pull', { v: 1, key: KEY });
+      check('pull with nothing saved is off', res.length === 1 && res[0].data.ok === false && res[0].data.reason === 'off' && !res[0].data.notes,
+        res[0] && res[0].raw);
+
+      store.clioKey = KEY;
+      store.clioEnabled = true;
+      res = await reply('clio:ping', { v: 1 });
+      check('pong says paired once a key is saved', res[0] && res[0].data.paired === true);
+      res = await reply('clio:pull', { v: 1, key: 'not-the-key-0000000000000000000' });
+      check('wrong key gets ok:false and no notes', res.length === 1 && res[0].data.ok === false && res[0].data.reason === 'key'
+        && !('notes' in res[0].data), res[0] && res[0].raw);
+      res = await reply('clio:pull', { v: 1 });
+      check('missing key gets ok:false', res[0] && res[0].data.ok === false && res[0].data.reason === 'key');
+
+      setNotes([...store.notes]);
+      await sleep(250);
+      check('no changed event before a successful pull', !got.some((g) => g.type === 'clio:changed'));
+
+      store.clioEnabled = false;
+      res = await reply('clio:pull', { v: 1, key: KEY });
+      check('switched off: right key still gets off', res[0] && res[0].data.ok === false && res[0].data.reason === 'off');
+      store.clioEnabled = true;
+
+      res = await reply('clio:pull', { v: 1, key: KEY });
+      const n = res[0] && res[0].data;
+      check('right key gets the notes', n && n.ok === true && n.v === 1 && n.notes.length === 3 && n.notes[0].text === 'Remember the venue',
+        res[0] && res[0].raw.slice(0, 80));
+      check('extra fields are not sent', n && !('secret' in n.notes[0]));
+
+      got.length = 0;
+      fire('clio:done', { v: 1, key: KEY, items: [{ id: act.id, done: true, doneAt: now }] });
+      await sleep(250);
+      check('done ticks the action off', store.notes[1].done === true && store.notes[1].doneAt === now);
+      check('a change sends clio:changed after a pull', got.filter((g) => g.type === 'clio:changed').length === 1
+        && got.find((g) => g.type === 'clio:changed').detail === '{"v":1}', JSON.stringify(got));
+
+      fire('clio:done', { v: 1, key: 'wrong-key-wrong-key-wrong-key-00', items: [{ id: act.id, done: false }] });
+      await sleep(50);
+      check('done with a wrong key changes nothing', store.notes[1].done === true);
+
+      // --- malformed and oversized details ------------------------------------
+      const before = sent.length;
+      res = await reply('clio:ping', '{not json');
+      check('malformed JSON is ignored', res.length === 0);
+      res = await reply('clio:ping', { v: 2 });
+      check('other protocol versions are ignored', res.length === 0);
+      res = await reply('clio:ping', '[1]');
+      check('arrays are ignored', res.length === 0);
+      got.length = 0;
+      document.dispatchEvent(new CustomEvent('clio:ping', { detail: { v: 1 } }));
+      await sleep(30);
+      check('object details (not strings) are ignored', got.length === 0);
+      res = await reply('clio:pull', { v: 1, key: KEY, pad: 'x'.repeat(5000) });
+      check('oversized pull is ignored', res.length === 0);
+      check('ignored events never reach the background', sent.length === before, `${sent.length - before} messages`);
+
+      // --- rate limit ------------------------------------------------------------
+      got.length = 0;
+      for (let i = 0; i < 30; i++) fire('clio:pull', { v: 1, key: 'nope' });
+      await sleep(200);
+      const replies = got.filter((g) => g.type === 'clio:notes').length;
+      check('pulls are limited to 20 a minute per frame', replies <= 20 && replies >= 15, `${replies} replies (5 used earlier)`);
+
+      document.getElementById('summary').textContent = (pass === total ? 'ALL PASSED ' : 'FAILED ') + `${pass}/${total}`;
+    })().catch((e) => {
+      check('test run threw', false, e && e.stack);
+      document.getElementById('summary').textContent = `FAILED ${pass}/${total}`;
+    });
+  </script>
+</body>
+</html>

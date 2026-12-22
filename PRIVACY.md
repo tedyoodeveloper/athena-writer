@@ -98,6 +98,18 @@ stored on disk.
 (`chrome.storage.local`), with the time and the address and title of the page it came from.
 Nothing is uploaded. Copy and Export put it on your clipboard or in a file on your computer.
 
+**Clio bridge (only if you pair it).** This is off until you paste a pairing key from Clio into
+Settings → Clio. While it is on, a page open in your browser that presents that exact key can
+read your notes and action items (the text, when it was saved, the page address and title, the
+due date and whether it is done) and can mark action items done or not done; it cannot change or
+delete anything else. A page without the key gets nothing, and attempts are limited to 20 a
+minute per page. Any page can learn that Athena Writer is installed and whether a key is saved,
+but not the key. This happens inside your browser: nothing goes to Athena Writer's authors, and
+where Clio keeps what it reads is up to Clio. The key is stored only in `chrome.storage.local`
+(never synced). Settings show when and from which site notes were last read. **Forget key**
+removes the key and stops it. **Copy for Clio** on the Notes page only copies your notes to your
+clipboard.
+
 **Stored settings.** Your settings, personal dictionary, turned-off rules and turned-off sites
 are saved with `chrome.storage.sync`. If you are signed in to your browser, the browser syncs them
 between your devices.

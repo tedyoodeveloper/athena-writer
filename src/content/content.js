@@ -172,6 +172,14 @@
     // Once Claude has read the text, a pattern's guess it did not confirm is dropped.
     if (claudeRead) extra = extra.filter((i) => !i.heuristic);
     if (!extra.length) return base;
+    // A capital-letter fix on a word that is also misspelled ("hiii" -> "Hiii") joins the
+    // spelling fix ("Hi") instead of being dropped.
+    base = base.map((r) => {
+      if (r.type !== 'spelling' || !(r.replacements || []).length || !PM.matchCase) return r;
+      const cap = extra.find((i) => i.offset === r.offset && i.length === r.length && (i.replacements || []).length === 1 &&
+        i.replacements[0] !== text.substr(r.offset, r.length) && i.replacements[0].toLowerCase() === text.substr(r.offset, r.length).toLowerCase());
+      return cap ? { ...r, replacements: r.replacements.map((x) => PM.matchCase(cap.replacements[0], x)) } : r;
+    });
     return base.concat(extra.filter((i) => !base.some((r) => overlaps(r, i))));
   }
 
@@ -387,7 +395,10 @@
               raw = res.issues;
               // LanguageTool misses a few basics (a lowercase "i", for one) that the
               // built-in English rules catch, so those fill the gaps.
-              if (PM.mergeLocal && (!res.language || /^en/i.test(res.language))) raw = PM.mergeLocal(raw, PM.localCheck(text));
+              if (PM.mergeLocal && (!res.language || /^en/i.test(res.language))) {
+                raw = PM.mergeLocal(raw, PM.localCheck(text));
+                raw = await withDictionary(text, raw, true);
+              }
             }
             else if (res && res.error === 'rate-limited') status = 'LanguageTool limit reached; using built-in rules';
             else status = 'LanguageTool unavailable; using built-in rules';
@@ -396,7 +407,7 @@
           }
         }
       }
-      if (raw === null) raw = PM.localCheck(text);
+      if (raw === null) raw = await withDictionary(text, PM.localCheck(text));
       if (this.destroyed || seq !== this.seq || text !== this.text) return;
       this.status = status;
       this.base = raw;
@@ -919,6 +930,13 @@
   // ---------------------------------------------------------------------------
   // The same checks a text box gets, for text that is not in one (the Google
   // Docs review reads the document and has no box to attach to).
+  // The built-in engine's spelling: the dictionary in the background worker.
+  // With LanguageTool (upgradeOnly) it only steps in where LanguageTool's guess is unsure.
+  function withDictionary(text, issues, upgradeOnly) {
+    if (!PM.withDictionary || !alive() || (settings.disabledRules || []).includes('PM_SPELL_DICT')) return Promise.resolve(issues);
+    return PM.withDictionary(text, issues, { ignoredWords: settings.ignoredWords, kb: kbEntries, upgradeOnly: !!upgradeOnly });
+  }
+
   async function checkPlainText(text) {
     text = String(text || '');
     let raw = null;
@@ -934,7 +952,7 @@
           const res = await chrome.runtime.sendMessage({ type: 'pm-lt-check', text });
           if (res && Array.isArray(res.issues)) {
             raw = res.issues;
-            if (PM.mergeLocal && (!res.language || /^en/i.test(res.language))) raw = PM.mergeLocal(raw, PM.localCheck(text));
+            if (PM.mergeLocal && (!res.language || /^en/i.test(res.language))) raw = await withDictionary(text, PM.mergeLocal(raw, PM.localCheck(text)), true);
           } else {
             status = 'LanguageTool was unavailable, so the built-in rules were used';
           }
@@ -943,7 +961,7 @@
         }
       }
     }
-    if (raw === null) raw = PM.localCheck(text);
+    if (raw === null) raw = await withDictionary(text, PM.localCheck(text));
     let claudeRead = false;
     if (claudeOn() && alive() && PM.mergeClaudeIssues) {
       try {

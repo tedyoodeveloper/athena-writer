@@ -7,7 +7,7 @@
  */
 if (typeof importScripts === 'function' && !(self.AthenaWriter && self.AthenaWriter.DEFAULTS)) {
   importScripts('shared/settings.js', 'shared/debuglog.js', 'shared/notes.js', 'shared/kb.js', 'shared/rules.js', 'shared/insights.js',
-    'shared/style.js', 'shared/confidence.js', 'shared/claude.js', 'shared/plugins.js', 'shared/aicheck.js');
+    'shared/style.js', 'shared/confidence.js', 'shared/spell.js', 'shared/claude.js', 'shared/plugins.js', 'shared/aicheck.js');
 }
 
 const PM = self.AthenaWriter;
@@ -72,6 +72,54 @@ function addNote(input) {
   return run;
 }
 
+// ---------------------------------------------------------------------------
+// Clio bridge (src/content/bridge.js asks; the key is checked only here).
+// chrome.storage.local: clioKey, clioEnabled, clioLastPull {at, host}.
+const CLIO_PULLS_PER_MINUTE = 120; // across all tabs; each frame is also limited to 20
+const clioPullTimes = [];
+
+async function clioAccess(key) {
+  const got = await chrome.storage.local.get(['clioKey', 'clioEnabled']);
+  const saved = typeof got.clioKey === 'string' ? got.clioKey : '';
+  if (!saved || !got.clioEnabled) return 'off';
+  return PM.clioKeyMatches(key, saved) ? 'ok' : 'key';
+}
+
+function hostOf(url) {
+  try { return new URL(url).host; } catch (e) { return ''; }
+}
+
+async function clioPull(key, sender) {
+  const now = Date.now();
+  while (clioPullTimes.length && clioPullTimes[0] <= now - 60000) clioPullTimes.shift();
+  if (clioPullTimes.length >= CLIO_PULLS_PER_MINUTE) return { ok: false, throttled: true };
+  clioPullTimes.push(now);
+  const access = await clioAccess(key);
+  if (access !== 'ok') return { ok: false, reason: access };
+  const notes = PM.clioNotes(await PM.loadNotes());
+  // Remember when and from where, for the status line in Settings (not on every pull).
+  const host = hostOf((sender && sender.url) || '');
+  const { clioLastPull: last } = await chrome.storage.local.get('clioLastPull');
+  if (!last || last.host !== host || now - (last.at || 0) > 60000) {
+    await chrome.storage.local.set({ clioLastPull: { at: now, host } });
+  }
+  return { ok: true, notes };
+}
+
+function clioDone(key, items) {
+  return clioAccess(key).then((access) => {
+    if (access !== 'ok') return { ok: false, reason: access };
+    const run = notesQueue.then(async () => {
+      const notes = await PM.loadNotes();
+      const res = PM.clioApplyDone(notes, items);
+      if (res.changed) await PM.saveNotes(res.notes);
+      return { ok: true, changed: res.changed };
+    });
+    notesQueue = run.catch(() => null);
+    return run;
+  });
+}
+
 // Side panel where the browser has one (Chrome), otherwise a tab.
 async function openNotes(sender) {
   const url = chrome.runtime.getURL('src/notes/notes.html');
@@ -131,8 +179,30 @@ function aiCheck(text) {
   });
 }
 
+// The spelling dictionary (dict/words.txt) is read once, the first time a page asks.
+let spellLoading = null;
+function spellReady() {
+  if (PM.spellReady && PM.spellReady()) return Promise.resolve(true);
+  if (!spellLoading) {
+    spellLoading = fetch(chrome.runtime.getURL('dict/words.txt'))
+      .then((r) => r.text())
+      .then((t) => PM.spellLoad(t) > 0)
+      .catch((e) => {
+        spellLoading = null;
+        dlog('error', `The spelling dictionary could not be loaded: ${(e && e.message) || e}`, {});
+        return false;
+      });
+  }
+  return spellLoading;
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg || typeof msg !== 'object') return false;
+  if (msg.type === 'pm-spell') {
+    spellReady().then((ok) => sendResponse(ok ? { ok: true, results: PM.spellLookup(msg.words) } : { ok: false }),
+      () => sendResponse({ ok: false }));
+    return true; // async response
+  }
   if (msg.type === 'pm-lt-check') {
     checkWithLanguageTool(String(msg.text || '')).then((res) => {
       if (res && res.error) dlog('error', `LanguageTool check failed: ${res.error}`, { characters: String(msg.text || '').length });
@@ -153,6 +223,21 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     addNote({ kind: msg.kind, text: msg.text, url: msg.url || (tab && tab.url), title: msg.title || (tab && tab.title), due: msg.due })
       .then((item) => sendResponse(item ? { ok: true, id: item.id } : { error: 'Nothing to save.' }),
         (err) => sendResponse({ error: (err && err.message) || String(err) }));
+    return true;
+  }
+  if (msg.type === 'pm-clio-status') {
+    chrome.storage.local.get('clioKey').then((got) => sendResponse({ paired: !!(got && got.clioKey) }),
+      () => sendResponse({ paired: false }));
+    return true;
+  }
+  if (msg.type === 'pm-clio-pull') {
+    clioPull(typeof msg.key === 'string' ? msg.key : '', _sender)
+      .then(sendResponse, () => sendResponse({ ok: false, reason: 'off' }));
+    return true;
+  }
+  if (msg.type === 'pm-clio-done') {
+    clioDone(typeof msg.key === 'string' ? msg.key : '', Array.isArray(msg.items) ? msg.items : [])
+      .then(sendResponse, () => sendResponse({ ok: false, reason: 'off' }));
     return true;
   }
   if (msg.type === 'pm-ai-status') {

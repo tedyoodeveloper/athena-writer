@@ -69,6 +69,7 @@ input[type=radio], input[type=checkbox] { accent-color: var(--ink); }
 .switch:checked { background: var(--bronze); }
 .switch:checked::after { transform: translateX(14px); }
 .switch:focus-visible { outline-offset: 2px; border-radius: 999px; }
+.switch:disabled { opacity: .4; cursor: default; }
 
 kbd { font: 500 11px/1.5 var(--sans); padding: 0 5px; color: var(--ink2); background: var(--panel);
   border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 4px; }

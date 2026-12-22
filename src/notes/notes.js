@@ -282,6 +282,11 @@
     navigator.clipboard.writeText(PM.notesToMarkdown(notes)).then(
       () => snack('Copied all notes as Markdown'), () => snack('Could not copy'));
   });
+  // For Clio's Mac app, where the extension cannot reach the page: paste this into Clio.
+  $('copyClio').addEventListener('click', () => {
+    navigator.clipboard.writeText(PM.clioExport(notes)).then(
+      () => snack('Copied for Clio. Paste it into Clio to bring your notes in.'), () => snack('Could not copy'));
+  });
   $('exportMd').addEventListener('click', () => {
     const blob = new Blob([PM.notesToMarkdown(notes)], { type: 'text/markdown' });
     const a = document.createElement('a');

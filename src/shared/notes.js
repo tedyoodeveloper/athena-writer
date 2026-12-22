@@ -164,6 +164,65 @@
       [n.text, n.title, n.site].some((v) => String(v || '').toLowerCase().includes(q)));
   };
 
+  // ---------------------------------------------------------------------------
+  // Clio bridge helpers (used by the background and the Notes page).
+
+  // True only when `given` is exactly the saved key. The loop always runs over
+  // the whole saved key, so the time taken does not tell how much matched.
+  // An empty saved key never matches.
+  PM.clioKeyMatches = function (given, saved) {
+    if (typeof given !== 'string' || typeof saved !== 'string' || !saved) return false;
+    let diff = given.length ^ saved.length;
+    for (let i = 0; i < saved.length; i++) diff |= saved.charCodeAt(i) ^ (given.charCodeAt(i) | 0);
+    return diff === 0;
+  };
+
+  // The fields Clio receives, and nothing else.
+  PM.clioNotes = function (notes) {
+    const out = [];
+    for (const n of Array.isArray(notes) ? notes : []) {
+      if (!n || typeof n.id !== 'string' || typeof n.text !== 'string' || !n.text) continue;
+      const action = n.kind === 'action';
+      out.push({
+        id: n.id,
+        kind: action ? 'action' : 'note',
+        text: n.text.slice(0, MAX_TEXT),
+        createdAt: Number.isFinite(n.createdAt) ? n.createdAt : 0,
+        url: typeof n.url === 'string' ? n.url : '',
+        title: typeof n.title === 'string' ? n.title : '',
+        site: typeof n.site === 'string' ? n.site : '',
+        due: action && /^\d{4}-\d{2}-\d{2}$/.test(String(n.due || '')) ? n.due : null,
+        done: action && !!n.done,
+        doneAt: action && n.done && Number.isFinite(n.doneAt) ? n.doneAt : null,
+      });
+    }
+    return out;
+  };
+
+  // What "Copy for Clio" puts on the clipboard.
+  PM.clioExport = function (notes) {
+    return JSON.stringify({ athenaWriterNotes: 1, notes: PM.clioNotes(notes) });
+  };
+
+  // Applies checks made in Clio: only `done`/`doneAt` of existing action items
+  // change. Returns { notes, changed } (the same array when nothing changed).
+  PM.clioApplyDone = function (notes, items, now) {
+    const t = now || Date.now();
+    const want = new Map();
+    for (const it of Array.isArray(items) ? items.slice(0, 1000) : []) {
+      if (it && typeof it.id === 'string' && typeof it.done === 'boolean') want.set(it.id, it);
+    }
+    let changed = 0;
+    const next = notes.map((n) => {
+      const it = n && n.kind === 'action' ? want.get(n.id) : null;
+      if (!it || !!n.done === it.done) return n;
+      changed++;
+      const at = Number(it.doneAt);
+      return { ...n, done: it.done, doneAt: it.done ? (Number.isFinite(at) && at > 0 && at <= t + 300000 ? Math.round(at) : t) : null };
+    });
+    return { notes: changed ? next : notes, changed };
+  };
+
   function mdText(text) {
     return text.replace(/\n/g, '\n  ');
   }

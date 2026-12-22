@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Athena Writer dictionary spelling tests</title>
+  <style>body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; } .pass { color: #2a9d5c; } .fail { color: #e5484d; font-weight: 600; } pre { margin: 0 0 6px; white-space: pre-wrap; }</style>
+</head>
+<body>
+  <h1>Dictionary spelling tests</h1>
+  <p id="summary">running…</p>
+  <div id="log"></div>
+  <script src="../src/shared/rules.js"></script>
+  <script src="../src/shared/confidence.js"></script>
+  <script src="../src/shared/spell.js"></script>
+  <script>
+    const PM = AthenaWriter;
+    const log = document.getElementById('log');
+    let pass = 0, total = 0;
+    function check(name, ok, detail) {
+      total++;
+      if (ok) pass++;
+      const line = document.createElement('pre');
+      line.className = ok ? 'pass' : 'fail';
+      line.textContent = (ok ? 'PASS ' : 'FAIL ') + name + (ok || detail === undefined ? '' : '\n     got ' + JSON.stringify(detail));
+      log.append(line);
+    }
+    (async () => {
+      try {
+        const n = PM.spellLoad(await (await fetch('../dict/words.txt')).text());
+        check('the word list loads', n > 100000, n);
+        const look = (w) => PM.spellLookup([w])[w];
+
+        for (const w of ['the', 'doing', 'everything', 'how\'s', 'Sam\'s', 'teams\'', 'well-known', 'colour', 'email', 'okay', 'lol', 'Received'])
+          check(`known: ${w}`, look(w) && look(w).known, look(w));
+
+        // Sure fixes: one clear answer.
+        for (const [w, want] of [['hiii', 'hi'], ['Hiii', 'Hi'], ['sooo', 'so'], ['pleaseee', 'please'], ['numbrs', 'numbers'],
+          ['Thnaks', 'Thanks'], ['meetign', 'meeting'], ['agian', 'again'], ['realy', 'really'], ['jsut', 'just'], ['wrok', 'work'],
+          ['availble', 'available'], ['tommorrow', 'tomorrow']]) {
+          const r = look(w);
+          check(`sure: ${w} -> ${want}`, r && !r.known && r.sure && r.reps[0] === want, r);
+        }
+        // Underlined with choices, but not changed by Fix all.
+        for (const w of ['everohg', 'chek', 'schedual', 'inwant', 'somwethings']) {
+          const r = look(w);
+          check(`a choice, not sure: ${w}`, r && !r.known && !r.sure && r.reps.length > 0, r);
+        }
+
+        // Which words are looked up at all.
+        const cand = (t) => PM.spellCandidates(t).map((c) => c.w);
+        check('names, acronyms, product names, addresses and code are left out',
+          JSON.stringify(cand('Ask Priya about the iPhone and NASA at https://exampel.com or sam@exampel.com, run `grpe -r` now ')) ===
+          JSON.stringify(['Ask', 'about', 'the', 'and', 'at', 'or', 'run', 'now']), cand('Ask Priya about the iPhone and NASA at https://exampel.com or sam@exampel.com, run `grpe -r` now '));
+        check('the word still being typed at the end is left out', !cand('I am typing somethin').includes('somethin'), cand('I am typing somethin'));
+        check('words next to digits are left out', !cand('model abc123 and 4ever ok ').some((w) => /abc|ever/.test(w)), cand('model abc123 and 4ever ok '));
+
+        // The built-in list fills the contractions that are also rare words.
+        const local = PM.localCheck('hows it going, whats new, im here, IM me ');
+        check('hows, whats and im get their apostrophes; IM in capitals is left alone',
+          JSON.stringify(local.filter((i) => i.ruleId === 'PM_SPELLING').map((i) => i.replacements[0])) === JSON.stringify(["how's", "what's", "I'm"]),
+          local.map((i) => [i.text || '', i.replacements]));
+      } catch (e) {
+        check('no exception', false, String(e && e.stack || e));
+      }
+      document.getElementById('summary').textContent = pass === total ? `ALL PASSED ${pass}/${total}` : `${pass}/${total} passed`;
+    })();
+  </script>
+</body>
+</html>

@@ -925,6 +925,60 @@
   }
   window.addEventListener('hashchange', route);
 
+  // ===========================================================================
+  // Clio bridge (chrome.storage.local only: the key never syncs)
+  let clio = { clioKey: '', clioEnabled: false, clioLastPull: null };
+  async function loadClio() {
+    const got = await chrome.storage.local.get(['clioKey', 'clioEnabled', 'clioLastPull']);
+    clio = {
+      clioKey: typeof got.clioKey === 'string' ? got.clioKey : '',
+      clioEnabled: !!got.clioEnabled,
+      clioLastPull: got.clioLastPull && typeof got.clioLastPull === 'object' ? got.clioLastPull : null,
+    };
+    renderClio();
+  }
+  function renderClio() {
+    const paired = !!clio.clioKey;
+    const sw = $('clioEnabled');
+    sw.disabled = !paired;
+    sw.checked = paired && clio.clioEnabled;
+    $('clioKey').value = '';
+    $('clioKey').placeholder = paired ? `Saved (ends in ${clio.clioKey.slice(-4)}). Paste a new key to replace it.` : 'Paste the key from Clio';
+    $('clioForget').hidden = !paired;
+    const last = clio.clioLastPull;
+    let text = 'Not paired. Paste the key from Clio to start.';
+    if (paired && !clio.clioEnabled) text = 'Paired, but sending is off.';
+    else if (paired && last && last.at) {
+      text = `On. Last read ${new Date(last.at).toLocaleString(undefined,
+        { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${last.host ? ' from ' + last.host : ''}.`;
+    } else if (paired) text = 'On. Clio has not read your notes yet; open it in a tab.';
+    $('clioState').textContent = text;
+    $('clioState').className = 'conn' + (paired && clio.clioEnabled ? ' on' : '');
+  }
+  $('clioSave').addEventListener('click', async () => {
+    const key = $('clioKey').value.trim();
+    if (!key) return say($('clioResult'), 'Paste the key from Clio first.', 'err');
+    if (key.length < 16 || key.length > 256 || /\s/.test(key)) {
+      return say($('clioResult'), 'That does not look like an Clio key. Copy it again from Clio’s settings.', 'err');
+    }
+    await chrome.storage.local.set({ clioKey: key, clioEnabled: true });
+    say($('clioResult'), 'Saved. Clio can now read your notes while it is open.', 'ok');
+    loadClio();
+  });
+  $('clioEnabled').addEventListener('change', async (e) => {
+    await chrome.storage.local.set({ clioEnabled: e.target.checked && !!clio.clioKey });
+    loadClio();
+  });
+  $('clioForget').addEventListener('click', async () => {
+    if (!confirm('Forget the Clio key? Clio stops receiving your notes until you paste a key again.')) return;
+    await chrome.storage.local.remove(['clioKey', 'clioEnabled', 'clioLastPull']);
+    say($('clioResult'), 'Forgotten. The key was removed from this device.', 'ok');
+    loadClio();
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && (changes.clioKey || changes.clioEnabled || changes.clioLastPull)) loadClio();
+  });
+
   // Mark the section you are reading in the left rail.
   const tocLinks = [...document.querySelectorAll('.toc a')];
   const spy = () => {
@@ -942,6 +996,7 @@
   renderKb();
   renderSnippets();
   renderAI();
+  loadClio();
   route();
   spy();
 })();
