@@ -8,6 +8,8 @@ apply with one click. It also catches the things a grammar checker doesn't: a pr
 password you're about to send, a date that doesn't add up. When you want a full rewrite, it hands
 the selection to Claude with your own API key.
 
+**Current version: 0.11.0** ([what's new](#whats-new-in-0110))
+
 ![Athena Writer underlining mistakes, with a suggestion card open and the Athena mark counting the issues in the box](docs/screenshot.png)
 
 - Works in `<textarea>`, text inputs and rich editors (`contenteditable`): Gmail, Slack,
@@ -82,6 +84,24 @@ the selection to Claude with your own API key.
   is switched off for good; pause Athena Writer on the site and it is all back.
 - Turn it off per site from the toolbar button.
 - No build step, no dependencies, no tracking. Plain JavaScript, Manifest V3.
+
+## What's new in 0.11.0
+
+- **Dictionary spelling.** The built-in engine now checks every word against a 126,000-word
+  American English list ([SCOWL](http://wordlist.aspell.net/)), on your device. It catches typos
+  the old list of common misspellings missed ("everohg", "tommorrow", "realy").
+- **Stretched words.** "hiii", "sooo" and "pleaseee" become *hi*, *so* and *please*, with the
+  capital fixed in the same step at the start of a sentence.
+- **More missing apostrophes.** hows, whats, wheres, whos, heres, theres, im, ive, youll,
+  theyll, itll and thatll.
+- **Still only sure fixes.** InstaFix applies a dictionary fix only for a stretched word or a
+  one-letter slip from a common word. Anything less clear is underlined with choices. Names,
+  ALL CAPS words, Knowledge Base terms and the word you're still typing are left alone.
+- **Works with LanguageTool too.** When LanguageTool is unsure of a guess and the dictionary is
+  sure, the dictionary's fix wins.
+- **Check with Claude** now fixes typos, stretched words and missing apostrophes in casual
+  writing instead of treating them as style.
+- **Clio bridge** (opt-in): send your notes and actions to the Clio docs app (see below).
 
 ## Install (development)
 
@@ -339,7 +359,7 @@ For compatibility it honors `data-gramm="false"` and `data-enable-grammarly="fal
 python3 -m http.server 8765                   # from the repo root, keep running
 
 # Unit tests (or just open them in a browser)
-for t in rules kb notes clio insights style dictate debuglog confidence claude aicheck quiet; do "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+for t in rules kb notes clio spell insights style dictate debuglog confidence claude aicheck quiet; do "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
   --virtual-time-budget=20000 --dump-dom http://localhost:8765/test/$t.test.html | grep -o 'id="summary">[^<]*'; done
 
 # End-to-end: loads the real extension into headless Chrome and drives it like a user
